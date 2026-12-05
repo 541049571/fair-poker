@@ -236,3 +236,6 @@ footer.arming .acts.main { opacity: .55; }
 footer.arming .quick { opacity: .55; }
 .acts.pre button { flex: 1 1 0; padding: 13px 2px; white-space: nowrap; }
 @media (max-width: 640px) { .acts.pre button { font-size: 14px; } }
+/* 延时卡 */
+.bankBtn { background: #0005; border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font-size: 13px; }
+.bankBtn i { font-style: normal; color: var(--dim); margin-left: 8px; font-size: 12px; }

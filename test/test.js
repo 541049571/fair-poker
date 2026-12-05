@@ -193,6 +193,36 @@ console.log('✓ 牌局中改设置下一手生效');
 }
 console.log('✓ 牌局中补码下一手生效');
 
+// 12. 延时卡：轮到自己才能用，每次 20 秒，用完为止，每 10 手回充 10 秒且不超过上限
+{
+  const t = new Table('bank');
+  t.join('a');
+  t.sit('a', 'A', 0); t.sit('b', 'B', 5);
+  const play = () => { t.startHand(); for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'k' + t.handNo + seat); };
+  play();
+  const actor = () => t.seats[t.hand.toAct], other = () => t.seats[t.hand.toAct === 0 ? 5 : 0];
+  assert.strictEqual(actor().bank, 60);
+  assert.ok(t.extend(other().playerId), '没轮到的人不能用');
+  const d0 = t.hand.deadline;
+  assert.strictEqual(t.extend(actor().playerId), undefined);
+  assert.ok(Math.abs(t.hand.deadline - d0 - 20000) < 50, '应当延长 20 秒');
+  assert.strictEqual(actor().bank, 40);
+  assert.strictEqual(t.view('a').seats[t.hand.toAct].bank, 40);
+  t.extend(actor().playerId); t.extend(actor().playerId);
+  assert.strictEqual(actor().bank, 0);
+  assert.ok(t.extend(actor().playerId), '用完后应当拒绝');
+  const who = actor();
+  for (let k = 0; k < 10; k++) { while (t.hand.phase !== 'done') t.act(t.seats[t.hand.toAct].playerId, 'fold'); play(); }
+  assert.strictEqual(who.bank, 10, '10 手后回充 10 秒');
+  assert.ok(t.seats.filter(Boolean).every(x => x.bank <= 60));
+  while (t.hand.phase !== 'done') t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  assert.strictEqual(t.setConfig('a', { sb: 5, bb: 10, buyin: 1000, timeBank: 0 }), undefined);
+  play();
+  assert.ok(t.extend(actor().playerId), '关闭后不能用');
+  t.destroy();
+}
+console.log('✓ 延时卡');
+
 // 11. 提前操作「过牌」：没人下注时自动过牌；有人下注就作废，等本人决定
 {
   const t = new Table('pre');
