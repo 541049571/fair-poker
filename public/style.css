@@ -218,3 +218,5 @@ footer.arming .acts.main { opacity: .55; }
   #board.twice .card { width: 32px; height: 44px; font-size: 14px; } #board.twice .card i { font-size: 13px; }
   .brow em { width: 30px; }
 }
+/* 发两次：全下前已发出的公共牌两次共用，第二行只显示重发的牌 */
+.card.ghost { background: none; box-shadow: none; border: 1px dashed #ffffff22; }

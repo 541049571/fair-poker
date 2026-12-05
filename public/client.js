@@ -220,7 +220,7 @@ function initTable(roomId) {
 
     const b2 = h && h.board2;
     $('#board').innerHTML = !h ? '' : b2
-      ? `<div class="brow"><em>第一次</em>${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}</div><div class="brow"><em>第二次</em>${b2.map((c, j) => cardHtml(c, 'c' + j)).join('')}</div>`
+      ? `<div class="brow"><em>第一次</em>${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}</div><div class="brow"><em>第二次</em>${b2.map((c, j) => (c === h.board[j] ? '<span class="card ghost"></span>' : cardHtml(c, 'c' + j))).join('')}</div>`
       : `<div class="brow">${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}${h.rabbit ? `<span class="rabbit">${h.rabbit.map((c, j) => cardHtml(c, 'r' + j)).join('')}</span>` : ''}</div>`;
     $('#board').classList.toggle('twice', !!b2);
     $('#awayTop').hidden = $('#standTop').hidden = !seated;
@@ -508,7 +508,7 @@ function initTable(roomId) {
       return `<details><summary><b>第 ${r.handNo} 手</b> <span class="dim">${hhmm(r.ts)}</span> 底池 ${r.pot} · ${winners}</summary>
         <div class="hboard">${r.board.length ? r.board.map(cardHtml).join('') : '<span class="dim">未发公共牌</span>'}</div>
         ${r.rabbit ? `<div class="hboard"><span class="dim">未发的牌 </span>${r.rabbit.map(cardHtml).join('')}</div>` : ''}
-        ${r.board2 ? `<div class="hboard"><span class="dim">第二次 </span>${r.board2.map(cardHtml).join('')}</div>` : ''}
+        ${r.board2 ? `<div class="hboard"><span class="dim">第二次 </span>${r.board2.filter((c, j) => c !== r.board[j]).map(cardHtml).join('')} <span class="dim">（前 ${r.board2.filter((c, j) => c === r.board[j]).length} 张是全下前已发出的，两次共用）</span></div>` : ''}
         ${players}
         <div class="hacts">${r.actions.map(a => `<div>${esc(a)}</div>`).join('')}</div>
         <div class="hfair">${fairState(r.handId)} <a href="${verifyLink(r)}" target="_blank">独立验证这手的发牌</a></div>
