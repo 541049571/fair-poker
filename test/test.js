@@ -192,4 +192,42 @@ console.log('✓ 牌局中改设置下一手生效');
   t.destroy();
 }
 console.log('✓ 牌局中补码下一手生效');
+
+// 9. 摊牌：比不过前面已亮出的牌就默认盖牌；赢家一定亮牌；盖掉的牌别人看不到，自己可以再点亮
+{
+  let mucks = 0;
+  for (let k = 0; k < 300; k++) {
+    const t = new Table('muck' + k);
+    t.pace = false;
+    t.sit('a', 'A', 0); t.sit('b', 'B', 3); t.sit('c', 'C', 6);
+    t.startHand();
+    const h = t.hand;
+    for (const seat of h.order) t.submitSeed(t.seats[seat].playerId, 'm' + k + seat);
+    let bettor = -1;
+    while (h.phase !== 'done') { // 一路过牌到河牌；一半的牌局里河牌圈最后一位下注、其他人跟注
+      const p = h.players.find(q => q.seat === h.toAct), pid = t.seats[p.seat].playerId;
+      if (h.phase === 'river' && k % 2 && bettor < 0 && h.players.filter(q => q.acted).length === 2) { bettor = p.seat; assert.strictEqual(t.act(pid, 'raise', 20), undefined); }
+      else assert.strictEqual(t.act(pid, h.currentBet > p.bet ? 'call' : 'check'), undefined);
+    }
+    const res = h.result, sc = seat => evaluate(h.players.find(p => p.seat === seat).cards.concat(h.board));
+    const live = h.players.map(p => p.seat);
+    const first = bettor >= 0 ? bettor : live[0];
+    assert.ok(res.shown[first], '第一个亮牌的人必须亮');
+    for (const seat in res.won) assert.ok(res.shown[seat], '赢家必须亮牌');
+    const top = Object.keys(res.shown).map(Number).reduce((b, s2) => compare(sc(s2), b) > 0 ? sc(s2) : b, sc(first));
+    for (const seat of h.mucked) {
+      mucks++;
+      assert.ok(!res.shown[seat] && !res.names[seat]);
+      assert.ok(compare(sc(seat), top) < 0, '盖牌的人不可能是最大的');
+      const other = t.seats[live.find(x => x !== seat)].playerId;
+      assert.strictEqual(t.view(other).hand.players.find(p => p.seat === seat).cards, null, '盖掉的牌泄露给了别人');
+      assert.strictEqual(t.view(other).history[0].cards[seat], undefined);
+      assert.strictEqual(t.view(t.seats[seat].playerId).hand.players.find(p => p.seat === seat).cards.length, 2);
+    }
+    if (h.mucked.length) { const seat = h.mucked[0]; t.show(t.seats[seat].playerId); assert.ok(h.result.shown[seat], '盖牌后可以自己亮'); }
+    t.destroy();
+  }
+  assert.ok(mucks > 50);
+  console.log('✓ 摊牌时输的人默认盖牌（300 手里盖了 ' + mucks + ' 次）');
+}
 console.log('全部通过');
