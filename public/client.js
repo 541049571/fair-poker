@@ -203,7 +203,7 @@ function initTable(roomId) {
       else if (s.sitOut) tag = '<div class="tag">暂离</div>';
       else if (!s.online) tag = '<div class="tag">掉线</div>';
       else if (i === me && S.you.hand && !done) tag = `<div class="tag">${S.you.hand}</div>`;
-      html += `<div class="seat ${turn ? 'turn' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
+      html += `<div class="seat ${turn ? 'turn' : ''} ${turn && p && p.bankOn ? 'bank' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
         ${cards}
         ${S.button === i && h ? '<b class="dealer">D</b>' : ''}
         <div class="plate">
@@ -238,6 +238,8 @@ function initTable(roomId) {
     } else msg = PHASE[h.phase];
     if (S.updating && h && h.phase !== 'done') msg += ' · 这手打完后服务器更新';
     $('#msg').textContent = msg;
+    const own = S.seats.find(x => x && x.owner);
+    $('#owner').innerHTML = `房主：${own ? esc(own.name) : '未入座'}<b>盲注 ${S.config.sb} / ${S.config.bb}</b>`;
 
     const myTurn = !!h && h.toAct === me;
     if (myTurn && !wasMyTurn) beep();
@@ -301,12 +303,19 @@ function initTable(roomId) {
         ? [['2倍大盲', clampTo(bb * 2)], ['3倍', clampTo(bb * 3)], ['4倍', clampTo(bb * 4)]]
         : [['½池', potTo(0.5)], ['¾池', potTo(0.75)], ['满池', potTo(1)]];
       quick = quick.filter((q, i) => quick.findIndex(x => x[1] === q[1]) === i);
+      // 主按钮固定四格（跟注 / 加注 / 过牌 / 弃牌），位置永远不变，用不了的那格变灰，和 Poker Now 一样
+      const bankBtn = !S.config.timeBank ? '' : p.bankOn
+        ? '<button class="bankBtn on" disabled>延时卡已启用</button>'
+        : `<button data-a="extend" class="bankBtn" ${seat.bank > 0 ? '' : 'disabled'}>启用延时卡（${seat.bank} 秒）</button>`;
       const main = () => {
-        bar.innerHTML = `${canRaise ? `<div class="quick"><span>${verb}</span>${quick.map(q => `<button data-q="${q[1]}">${q[0]}<i>${q[1]}</i></button>`).join('')}<button data-a="open">自定义</button></div>` : ''}
-        <div class="acts main">
-          <button data-a="fold" class="danger">弃牌</button>
-          ${toCall > 0 ? `<button data-a="call" class="primary">跟注 ${toCall}${toCall >= seat.stack ? '（全下）' : ''}</button>` : '<button data-a="check" class="primary">过牌</button>'}
-        </div>${S.config.timeBank ? `<button data-a="extend" class="bankBtn" ${seat.bank > 0 ? '' : 'disabled'}>⏱ 延时卡 +${Math.min(20, seat.bank)} 秒<i>剩 ${seat.bank} 秒</i></button>` : ''}`;
+        bar.innerHTML = `<div class="turnLine"><b class="yourTurn">● 轮到你了</b>${bankBtn}</div>
+        ${canRaise ? `<div class="quick"><span>${verb}</span>${quick.map(q => `<button data-q="${q[1]}">${q[0]}<i>${q[1]}</i></button>`).join('')}</div>` : ''}
+        <div class="acts four">
+          <button data-a="call" class="go" ${toCall > 0 ? '' : 'disabled'}>跟注${toCall > 0 ? ' ' + toCall : ''}${toCall > 0 && toCall >= seat.stack ? '<i>全下</i>' : ''}</button>
+          <button data-a="open" class="go" ${canRaise ? '' : 'disabled'}>${verb}</button>
+          <button data-a="check" class="go" ${toCall > 0 ? 'disabled' : ''}>过牌</button>
+          <button data-a="fold" class="no">弃牌</button>
+        </div>`;
       };
       // 第二层：选金额。滑杆和快捷档位只改数字，点「确认」才下注
       const panel = () => {
@@ -354,7 +363,7 @@ function initTable(roomId) {
         if (a === 'back') return main();
         if (a === 'extend') { b.disabled = true; buzz(); return sendMsg({ t: 'extend' }); }
         if (a === 'fold') {
-          if (toCall === 0 && !(await ask('现在没有人下注，可以免费过牌。确定要弃牌吗？', '仍然弃牌'))) return;
+          if (toCall === 0 && !(await ask('现在可以免费过牌，确定要做一次没必要的弃牌吗？', '确认弃牌', 'fp_skipFold'))) return;
           return fire(b, { t: 'act', a: 'fold' });
         }
         if (a === 'call') {
@@ -376,11 +385,14 @@ function initTable(roomId) {
     if (mp && !mp.folded && !mp.allIn && ['preflop', 'flop', 'turn', 'river'].includes(h.phase)) {
       const pre = S.you.pre;
       const who = h.toAct >= 0 && S.seats[h.toAct] ? '等待 ' + esc(S.seats[h.toAct].name) + ' 行动 · ' : '';
-      bar.innerHTML = `<div class="acts pre">
-        <button data-pre="checkfold" class="${pre === 'checkfold' ? 'on' : ''}">${pre === 'checkfold' ? '☑' : '☐'} 过牌/弃牌</button>
-        <button data-pre="check" class="${pre === 'check' ? 'on' : ''}">${pre === 'check' ? '☑' : '☐'} 过牌</button>
-        <button data-pre="fold" class="${pre === 'fold' ? 'on' : ''}">${pre === 'fold' ? '☑' : '☐'} 弃牌</button>
-      </div><span class="dim">${who}可提前选好，轮到你时自动执行</span>`;
+      const tick = v => (pre === v ? '☑ ' : '');
+      bar.innerHTML = `<div class="turnLine"><span class="dim">${who}可提前选好，轮到你时自动执行</span></div>
+      <div class="acts four pre">
+        <button data-pre="checkfold" class="${pre === 'checkfold' ? 'on' : ''}">${tick('checkfold')}过牌/弃牌</button>
+        <button disabled>加注</button>
+        <button data-pre="check" class="go ${pre === 'check' ? 'on' : ''}">${tick('check')}过牌</button>
+        <button data-pre="fold" class="no ${pre === 'fold' ? 'on' : ''}">${tick('fold')}弃牌</button>
+      </div>`;
       bar.onclick = async e => {
         const b = e.target.closest('[data-pre]');
         if (!b) return;
@@ -436,12 +448,19 @@ function initTable(roomId) {
   }
 
   // 二次确认弹窗：取消在左、确认在右，两个按钮分开
-  function ask(msg, okText) {
+  function ask(msg, okText, skipKey) {
+    if (skipKey && sessionStorage.getItem(skipKey)) return Promise.resolve(true); // 勾过「不再提示」
     return new Promise(resolve => {
       const d = $('#confirmDlg');
       $('#confirmMsg').textContent = msg;
       $('#confirmOk').textContent = okText;
-      d.onclose = () => resolve(d.returnValue === 'ok');
+      $('#confirmSkipWrap').hidden = !skipKey;
+      $('#confirmSkip').checked = false;
+      d.onclose = () => {
+        const ok = d.returnValue === 'ok';
+        if (ok && skipKey && $('#confirmSkip').checked) sessionStorage.setItem(skipKey, '1');
+        resolve(ok);
+      };
       d.returnValue = 'cancel';
       d.showModal();
     });

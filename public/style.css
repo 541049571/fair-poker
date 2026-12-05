@@ -239,3 +239,25 @@ footer.arming .quick { opacity: .55; }
 /* 延时卡 */
 .bankBtn { background: #0005; border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font-size: 13px; }
 .bankBtn i { font-style: normal; color: var(--dim); margin-left: 8px; font-size: 12px; }
+/* 桌面上的房主和盲注（参考 Poker Now） */
+#owner { font-size: 11px; color: #cfe5dc; opacity: .8; text-align: center; letter-spacing: .5px; }
+#owner b { display: block; font-size: 13px; color: #fff; }
+/* 操作栏：固定四格，位置不变 */
+.turnLine { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; max-width: 600px; min-height: 30px; }
+.yourTurn { color: #f5e663; font-size: 15px; letter-spacing: 1px; }
+.acts.four { gap: 8px; }
+.acts.four button { flex: 1 1 0; min-height: 58px; padding: 6px 2px; font-size: 16px; background: #14181c; border: 2px solid #3d4854; color: var(--dim); white-space: nowrap; }
+.acts.four button.go { border-color: #4fae78; color: #6fd59a; }
+.acts.four button.no { border-color: #e5533c; color: #ff6b52; }
+.acts.four button i { display: block; font-style: normal; font-size: 11px; }
+.acts.four button:disabled { opacity: .3; }
+.acts.four.pre button { min-height: 50px; font-size: 14px; font-weight: 400; border-style: dashed; }
+.acts.four.pre button.on { border-style: solid; background: #f5e663; color: #1b1503; border-color: #f5e663; font-weight: 600; }
+footer .acts.four button.sent:disabled { opacity: 1; background: #fff; color: #111; outline: none; }
+.bankBtn { background: #14181c; border: 2px solid #fff; color: #fff; border-radius: 8px; padding: 5px 12px; font-size: 13px; }
+.bankBtn.on { background: #fff; color: #111; opacity: 1 !important; }
+label.skip { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); margin-top: 8px; }
+label.skip input { width: auto; margin: 0; }
+footer { min-height: 150px; }
+footer.arming .acts.four, footer.arming .quick { opacity: .55; }
+.seat.bank .clock i { background: #a78bfa; }
