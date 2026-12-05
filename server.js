@@ -13,6 +13,10 @@ const PUB = path.join(ROOT, 'public');
 const ROOM_RE = /^[a-z0-9]{4,24}$/;
 const TOKEN_RE = /^[a-f0-9]{32}$/;
 const MAX_ROOMS = 500;
+// 不停局更新：新版本启动时用这个密钥向旧版本要存档。没配密钥就不启用
+const HANDOFF_KEY = process.env.HANDOFF_KEY || '';
+const HANDOFF_URL = (process.env.HANDOFF_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+const BOOT = crypto.randomBytes(6).toString('hex'); // 这个进程的编号，客户端用它判断服务器是否已经换成新的
 
 // 对外公开的源码文件（/source 页面）
 const SOURCES = [
@@ -59,6 +63,8 @@ const server = http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'text/plain', 'bad request'); }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'method not allowed');
+  if (p === '/api/boot') return send(res, 200, 'text/plain', BOOT);
+  if (p === '/api/handoff') return handoff(req, res);
   if (p === '/' || /^\/r\/[a-z0-9]{4,24}$/.test(p)) return send(res, 200, 'text/html', fs.readFileSync(path.join(PUB, 'index.html')));
   if (p.startsWith('/api/logjson/')) {
     const room = rooms.get(p.slice(13));
@@ -84,12 +90,14 @@ const server = http.createServer((req, res) => {
 // ---------- 房间 ----------
 const rooms = new Map(); // id -> { table, sockets: Set<ws>, lastActive }
 
-function getRoom(id) {
+function getRoom(id, saved) {
   let room = rooms.get(id);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) return null;
     room = { sockets: new Set(), lastActive: Date.now() };
-    room.table = new Table(id, () => broadcast(room));
+    room.table = saved ? Table.restore(saved, () => broadcast(room)) : new Table(id, () => broadcast(room));
+    room.table.draining = handing !== 'no';
+    room.table.frozen = handing === 'frozen';
     room.table.isOnline = pid => { for (const ws of room.sockets) if (ws.pid === pid) return true; return false; };
     rooms.set(id, room);
   }
@@ -99,7 +107,7 @@ function getRoom(id) {
 function broadcast(room) {
   room.lastActive = Date.now();
   for (const ws of room.sockets) {
-    if (ws.readyState === 1) ws.send(JSON.stringify(room.table.view(ws.pid)));
+    if (ws.readyState === 1) ws.send(JSON.stringify(Object.assign(room.table.view(ws.pid), { boot: BOOT, frozen: room.table.frozen })));
   }
 }
 
@@ -108,6 +116,62 @@ setInterval(() => { // 回收 6 小时无人的房间
     if (!room.sockets.size && Date.now() - room.lastActive > 6 * 3600e3) { room.table.destroy(); rooms.delete(id); }
   }
 }, 600e3).unref();
+
+// ---------- 不停局更新：旧进程交出存档 ----------
+// begin：所有牌桌打完当前这手后不再开新的；take：冻结并交出全部存档。
+// 新进程如果没能接手（更新失败），旧进程几分钟后自动恢复正常。
+let handing = 'no', handTimer = null; // 'no' | 'draining' | 'frozen'
+function handBack(ms) {
+  clearTimeout(handTimer);
+  handTimer = setTimeout(() => { handing = 'no'; for (const r of rooms.values()) r.table.undrain(); }, ms);
+  handTimer.unref();
+}
+function handoff(req, res) {
+  const key = String(req.headers['x-handoff-key'] || '');
+  const a = crypto.createHash('sha256').update(key).digest(), b = crypto.createHash('sha256').update(HANDOFF_KEY).digest();
+  if (!HANDOFF_KEY || !crypto.timingSafeEqual(a, b)) return send(res, 404, 'text/plain', 'not found');
+  const q = new URL(req.url, 'http://x').searchParams;
+  const idle = () => [...rooms.values()].every(r => !r.table.inHand());
+  if (q.get('step') === 'begin') {
+    if (handing === 'no') { handing = 'draining'; for (const r of rooms.values()) r.table.drain(); }
+    if (handing === 'draining') handBack(12 * 60e3);
+    return send(res, 200, 'application/json', JSON.stringify({ idle: idle(), rooms: rooms.size }));
+  }
+  if (q.get('step') === 'take') {
+    if (!idle() && q.get('force') !== '1') return send(res, 409, 'text/plain', 'busy');
+    const data = [...rooms.values()].map(r => r.table.snapshot());
+    handing = 'frozen';
+    for (const r of rooms.values()) r.table.freeze();
+    handBack(4 * 60e3);
+    return send(res, 200, 'application/json', JSON.stringify({ rooms: data }));
+  }
+  send(res, 400, 'text/plain', 'bad step');
+}
+
+// ---------- 不停局更新：新进程启动时接手 ----------
+async function takeOver() {
+  if (!HANDOFF_KEY || !HANDOFF_URL) return;
+  const call = async (qs, ms) => {
+    const r = await fetch(HANDOFF_URL + '/api/handoff?' + qs, { headers: { 'x-handoff-key': HANDOFF_KEY }, signal: AbortSignal.timeout(ms) });
+    return r;
+  };
+  try {
+    let r = await call('step=begin', 6000);
+    if (!r.ok) return console.log('没有可接手的旧进程（' + r.status + '），全新启动');
+    let st = await r.json();
+    const until = Date.now() + 8 * 60e3; // 最多等 8 分钟让正在打的那手结束
+    while (!st.idle && Date.now() < until) {
+      await new Promise(f => setTimeout(f, 1500));
+      st = await (await call('step=begin', 6000)).json();
+    }
+    r = await call('step=take' + (st.idle ? '' : '&force=1'), 20000);
+    if (r.status === 409) r = await call('step=take&force=1', 20000); // 刚好又开了一手
+    if (!r.ok) return console.log('接手失败（' + r.status + '），全新启动');
+    const data = await r.json();
+    for (const d of data.rooms) { const room = getRoom(d.id, d); if (room) room.table.resumeAfter(10000); }
+    console.log('已接手 ' + data.rooms.length + ' 个房间');
+  } catch (e) { console.log('没有可接手的旧进程（' + e.message + '），全新启动'); }
+}
 
 const cleanName = n => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16) || '玩家';
 
@@ -137,6 +201,7 @@ wss.on('connection', ws => {
     }
     if (!room) return;
     const t = room.table;
+    if (t.frozen) return ws.send(JSON.stringify({ t: 'error', msg: '服务器正在更新，马上恢复，记录都会保留' }));
     if (m.t === 'sit') { if (m.name) ws.name = cleanName(m.name); err = t.requestSeat(ws.pid, ws.name, m.seat, m.amount); }
     else if (m.t === 'stand') err = t.stand(ws.pid);
     else if (m.t === 'start') err = t.start(ws.pid);
@@ -166,4 +231,5 @@ wss.on('connection', ws => {
   ws.on('error', () => {});
 });
 
-server.listen(PORT, () => console.log('fair-poker 已启动: http://localhost:' + PORT));
+process.on('SIGTERM', () => process.exit(0));
+takeOver().then(() => server.listen(PORT, () => console.log('fair-poker 已启动: http://localhost:' + PORT)));

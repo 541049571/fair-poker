@@ -68,15 +68,30 @@ function initTable(roomId) {
     } catch {}
   }
 
+  // 服务器更新：旧服务器冻结后，轮询到新服务器已上线就立刻断开重连过去
+  let updTimer = null;
+  function watchUpdate() {
+    if (!S.frozen) { clearInterval(updTimer); updTimer = null; return; }
+    if (updTimer) return;
+    const boot = S.boot;
+    updTimer = setInterval(() => {
+      fetch('/api/boot', { cache: 'no-store' }).then(r => r.ok ? r.text() : boot).then(b => {
+        if (b === boot) return;
+        clearInterval(updTimer); updTimer = null;
+        try { ws.close(); } catch {}
+      }).catch(() => {});
+    }, 2000);
+  }
+
   function connect() {
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
     ws.onopen = () => sendMsg({ t: 'join', room: roomId, token, name: store.get('fp_name') || '' });
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.t === 'error') return toast(m.msg);
-      if (m.t === 'state') { S = m; fairStep(); render(); }
+      if (m.t === 'state') { S = m; fairStep(); render(); watchUpdate(); }
     };
-    ws.onclose = () => { $('#msg').textContent = '连接断开，正在重连…'; setTimeout(connect, 1500); };
+    ws.onclose = () => { clearInterval(updTimer); updTimer = null; $('#msg').textContent = '连接断开，正在重连…'; setTimeout(connect, 1500); };
   }
 
   // ---------- 公证：浏览器这一侧 ----------
@@ -215,7 +230,9 @@ function initTable(roomId) {
     if (!h || h.phase === 'done') {
       if (!S.running) msg = nSeated < 2 ? '等待至少两位玩家入座' : '等待房主开始';
       else msg = '下一手即将开始';
+      if (S.updating) msg = '服务器更新中，约一分钟后自动继续，记录都会保留';
     } else msg = PHASE[h.phase];
+    if (S.updating && h && h.phase !== 'done') msg += ' · 这手打完后服务器更新';
     $('#msg').textContent = msg;
 
     const myTurn = !!h && h.toAct === me;
