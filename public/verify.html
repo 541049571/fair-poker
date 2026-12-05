@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>独立验证工具</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="doc">
+<h1>独立验证工具</h1>
+<p>把一手牌的公证数据贴在下面，本页会在你的浏览器里用 <a href="/source/public/fair.js">fair.js</a> 重算整副牌，不向服务器发送任何请求。你也可以把 fair.js 下载到本地，用 Node 自己跑。</p>
+<textarea id="in" spellcheck="false" placeholder='{"handId":"...","commitment":"...","serverSeed":"...","clientSeeds":[{"seat":0,"seed":"..."}],"n":2}'></textarea>
+<p><button id="go" class="primary">验证</button></p>
+<div id="out"></div>
+<p><a href="/source">← 发牌代码与协议说明</a></p>
+
+<script src="/fair.js"></script>
+<script>
+const SUIT = { c: '♣', d: '♦', h: '♥', s: '♠' };
+const card = c => `<span class="card ${c[1] === 'h' || c[1] === 'd' ? 'red' : ''}">${c[0] === 'T' ? '10' : c[0]}<i>${SUIT[c[1]]}</i></span>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const out = document.getElementById('out'), inp = document.getElementById('in');
+
+function run() {
+  let rec;
+  try {
+    rec = JSON.parse(inp.value);
+    if (!Array.isArray(rec.clientSeeds) || !(rec.n >= 2 && rec.n <= 9)) throw new Error('缺少 clientSeeds 或 n');
+    const v = Fair.verify(rec);
+    const finalSeed = Fair.combine(rec.serverSeed, rec.clientSeeds, rec.handId);
+    out.innerHTML = `<div class="out">
+      <p class="${v.commitmentOk ? 'ok' : 'bad'}">${v.commitmentOk ? '✓ SHA256(serverSeed) 与开局承诺一致' : '✗ serverSeed 的哈希与承诺不一致 —— 服务器换过种子'}</p>
+      <p class="dim">最终种子</p><p class="mono">${esc(finalSeed)}</p>
+      <p class="dim">底牌（按发牌顺序，对应座位见 clientSeeds 的顺序）</p>
+      ${v.holes.map((h, i) => `<div>座位 ${rec.clientSeeds[i] ? Number(rec.clientSeeds[i].seat) + 1 : '?'}：${h.map(card).join('')}</div>`).join('')}
+      <p class="dim">公共牌（翻牌 3 张、转牌、河牌）</p><div>${v.board.map(card).join('')}</div>
+      <p class="dim">如果这手全下发了两次：第二次新发的公共牌，从整副牌第 ${2 * rec.n + 6} 张起依次取</p>
+      <p class="dim">整副牌的顺序</p><div>${v.deck.map(card).join('')}</div>
+    </div>`;
+  } catch (e) {
+    out.innerHTML = `<div class="out bad">数据无法解析：${esc(e.message)}</div>`;
+  }
+}
+document.getElementById('go').onclick = run;
+if (location.hash.length > 1) {
+  try { inp.value = JSON.stringify(JSON.parse(decodeURIComponent(location.hash.slice(1))), null, 1); run(); } catch {}
+}
+</script>
+</body>
+</html>

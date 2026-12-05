@@ -1,0 +1,14 @@
+{
+  "name": "fair-poker",
+  "version": "1.0.0",
+  "description": "可验证公平发牌的德州扑克（娱乐筹码）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

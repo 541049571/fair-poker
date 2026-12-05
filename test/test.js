@@ -1,0 +1,130 @@
+'use strict';
+// 运行：npm test
+const assert = require('assert');
+const crypto = require('crypto');
+const Fair = require('../public/fair.js');
+const { evaluate, compare } = require('../lib/hand');
+const { Table } = require('../lib/game');
+
+// 1. 自带的 SHA-256 / HMAC 与 Node 内置实现逐字节一致
+for (let i = 0; i < 400; i++) {
+  const msg = crypto.randomBytes(i), key = crypto.randomBytes((i * 7) % 150);
+  assert.strictEqual(Fair.hex(Fair.sha256(msg)), crypto.createHash('sha256').update(msg).digest('hex'));
+  assert.strictEqual(Fair.hex(Fair.hmac(key, msg)), crypto.createHmac('sha256', key).update(msg).digest('hex'));
+}
+console.log('✓ SHA-256 / HMAC 与 Node crypto 一致');
+
+// 2. 洗牌：确定性、是 52 张牌的排列、分布均匀
+const seed = Fair.combine('ab'.repeat(32), [{ seat: 0, seed: 'x' }], 'room-1');
+assert.deepStrictEqual(Fair.shuffle(seed), Fair.shuffle(seed));
+assert.strictEqual(new Set(Fair.shuffle(seed)).size, 52);
+assert.notDeepStrictEqual(Fair.shuffle(seed), Fair.shuffle(Fair.combine('ab'.repeat(32), [{ seat: 0, seed: 'y' }], 'room-1')));
+const N = 20000, first = {};
+for (let i = 0; i < N; i++) {
+  const d = Fair.shuffle(crypto.randomBytes(32).toString('hex'));
+  first[d[0]] = (first[d[0]] || 0) + 1;
+}
+let chi = 0;
+for (const c of Fair.newDeck()) chi += ((first[c] || 0) - N / 52) ** 2 / (N / 52);
+assert.ok(chi < 100, '卡方过大: ' + chi); // 自由度 51，p=0.0001 的临界值约 96
+console.log('✓ 洗牌确定、无重复，首张牌分布卡方 = ' + chi.toFixed(1) + '（自由度 51）');
+
+// 3. 牌型比较
+const ev = s => evaluate(s.split(' '));
+const order = [
+  'As Ks Qs Js Ts 2d 3c', // 皇家同花顺
+  '5s 4s 3s 2s As Kd Kc', // A-5 同花顺
+  '9s 9d 9h 9c Kd 2c 3c', // 四条
+  'Ks Kd Kh 2c 2d 2h 5c', // 葫芦（两组三条）
+  'As 9s 7s 4s 2s Kd Kc', // 同花
+  '5s 4d 3h 2c Ad Kd Kc', // 顺子 A-5
+  'Qs Qd Qh 7c 5d 3c 2s', // 三条
+  'Js Jd 8h 8c 4d 4c As', // 两对（三组对子取最大两组）
+  'Ts Td Ah Kc 4d 3c 2s', // 一对
+  'As Qd 9h 7c 5d 3c 2s'  // 高牌
+].map(ev);
+for (let i = 0; i < order.length - 1; i++) assert.ok(compare(order[i], order[i + 1]) > 0, '牌型顺序错误 @' + i);
+assert.deepStrictEqual(ev('Js Jd 8h 8c 4d 4c As'), [2, 11, 8, 14]);
+assert.strictEqual(compare(ev('As Kd 2c 3c 4c 9h 9d'), ev('Ah Kc 2c 3c 4c 9h 9d')), 0);
+console.log('✓ 牌型比较');
+
+// 4. 随机对局：筹码守恒，且每手牌都能用公开数据重算出相同的牌
+function simulate(nPlayers, hands) {
+  const t = new Table('sim' + nPlayers);
+  for (let i = 0; i < nPlayers; i++) t.sit('p' + i, 'P' + i, i * (9 / nPlayers | 0));
+  const total = nPlayers * t.config.buyin;
+  let played = 0;
+  for (let k = 0; k < hands; k++) {
+    for (let i = 0; i < nPlayers; i++) t.rebuy('p' + i);
+    const chips = () => t.seats.filter(Boolean).reduce((s, x) => s + x.stack, 0);
+    const before = chips();
+    t.startHand();
+    const h = t.hand;
+    const seen = {};
+    for (const seat of h.order) t.submitSeed(t.seats[seat].playerId, 'seed' + k + '_' + seat);
+    assert.notStrictEqual(h.phase, 'seeding');
+    h.players.forEach(p => { seen[p.seat] = p.cards.slice(); });
+    let guard = 0;
+    while (h.phase !== 'done') {
+      assert.ok(guard++ < 500, '牌局没有结束');
+      if (h.phase === 'rit') { // 全下后投票是否发两次
+        const voter = h.players.find(q => !q.folded && !(q.seat in h.ritVotes));
+        t.voteTwice(t.seats[voter.seat].playerId, Math.random() < 0.85);
+        continue;
+      }
+      const p = h.players.find(q => q.seat === h.toAct), s = t.seats[p.seat];
+      const toCall = h.currentBet - p.bet, r = Math.random();
+      let err;
+      if (r < 0.15) err = t.act(s.playerId, 'fold');
+      else if (r < 0.6) err = t.act(s.playerId, toCall > 0 ? 'call' : 'check');
+      else {
+        const maxTo = p.bet + s.stack, minTo = Math.min(h.currentBet + h.minRaise, maxTo);
+        if (maxTo <= h.currentBet) err = t.act(s.playerId, toCall > 0 ? 'call' : 'check');
+        else err = t.act(s.playerId, 'raise', r < 0.7 ? maxTo : minTo + Math.floor(Math.random() * (maxTo - minTo + 1)));
+      }
+      assert.strictEqual(err, undefined, String(err));
+    }
+    assert.strictEqual(chips(), before, '筹码不守恒');
+    // 用公开记录验证
+    const rec = t.history[0];
+    const v = Fair.verify(rec);
+    assert.ok(v.commitmentOk);
+    rec.order.forEach((seat, i) => assert.deepStrictEqual(v.holes[i], seen[seat]));
+    assert.deepStrictEqual(v.board.slice(0, rec.board.length), rec.board);
+    if (rec.board2) {
+      twice++;
+      assert.strictEqual(rec.board2.length, 5);
+      assert.strictEqual(new Set(rec.board.concat(rec.board2, ...Object.values(seen))).size, new Set(rec.board.concat(rec.board2)).size + 2 * rec.n, '发两次的牌有重复');
+      const k = rec.board.filter((c, i) => c === rec.board2[i]).length;
+      assert.deepStrictEqual(Fair.secondBoard(v.deck, rec.n, k), rec.board2);
+    }
+    // 牌局进行中的视图不泄露服务器种子和别人的底牌
+    played++;
+  }
+  t.destroy();
+  return played;
+}
+let n = 0;
+var twice = 0;
+for (const np of [2, 3, 6, 9]) n += simulate(np, 400);
+console.log('✓ 随机对局 ' + n + ' 手（其中 ' + twice + ' 手全下发两次）：筹码守恒，全部可由公开数据重算');
+assert.ok(twice > 20);
+
+// 5. 进行中的视图不泄露秘密
+{
+  const t = new Table('leak');
+  t.sit('a', 'A', 0); t.sit('b', 'B', 4);
+  t.startHand();
+  let v = JSON.stringify(t.view('a', () => true));
+  assert.ok(!v.includes(t.hand.serverSeed), '种子阶段泄露了 serverSeed');
+  t.submitSeed('a', 's1'); t.submitSeed('b', 's2');
+  v = t.view('a', () => true);
+  assert.ok(!JSON.stringify(v).includes(t.hand.serverSeed), '牌局中泄露了 serverSeed');
+  assert.strictEqual(v.hand.players.find(p => p.seat === 4).cards, null, '泄露了对手底牌');
+  assert.strictEqual(v.hand.players.find(p => p.seat === 0).cards.length, 2);
+  const spectator = t.view('nobody', () => true);
+  assert.ok(spectator.hand.players.every(p => p.cards === null), '旁观者看到了底牌');
+  t.destroy();
+}
+console.log('✓ 牌局进行中不泄露 serverSeed 和他人底牌');
+console.log('全部通过');

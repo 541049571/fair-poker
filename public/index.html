@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>公证扑克</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<!-- 大厅 -->
+<main id="lobby" hidden>
+  <h1>公证扑克</h1>
+  <p class="sub">和朋友玩的德州扑克。每一手牌的洗牌都由服务器和全体玩家的随机种子共同决定，结束后可验证。</p>
+  <label>你的昵称<input id="lobbyName" maxlength="16" placeholder="昵称"></label>
+  <button id="create" class="primary">创建牌桌</button>
+  <p class="links"><a href="/source">查看发牌代码</a> · <a href="/verify.html">验证工具</a></p>
+</main>
+
+<!-- 牌桌 -->
+<div id="app" hidden>
+  <header>
+    <button id="copy">邀请</button>
+    <button id="awayTop" hidden>暂离</button>
+    <button id="standTop" hidden>离桌</button>
+    <span id="blinds"></span>
+    <span class="grow"></span>
+    <button data-panel="logPanel" id="logBtn">记录</button>
+    <button data-panel="ledgerPanel">记账</button>
+    <button data-panel="histPanel">历史</button>
+    <button data-panel="fairPanel" id="fairBtn" class="badge">公证</button>
+    <button data-panel="menuPanel">设置</button>
+  </header>
+
+  <div id="table">
+    <div id="felt">
+      <div id="pot"></div>
+      <div id="board"></div>
+      <div id="msg"></div>
+    </div>
+    <div id="seats"></div>
+  </div>
+
+  <footer id="bar"></footer>
+  <div id="toast" hidden></div>
+  <div id="reqs"></div>
+  <div id="dock">
+    <div id="dockLog"></div>
+    <form id="dockForm"><input id="dockIn" maxlength="200" placeholder="聊天…" autocomplete="off"></form>
+  </div>
+
+  <dialog id="sitDlg">
+    <form method="dialog">
+      <h2>入座</h2>
+      <label>昵称<input id="sitName" maxlength="16" required></label>
+      <label>带入筹码<input id="sitAmount" type="number" required></label>
+      <div class="dlgBtns"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">坐下</button></div>
+    </form>
+  </dialog>
+
+  <aside id="logPanel" class="panel" hidden>
+    <div class="panelHead"><h2>记录与聊天</h2><button data-close>关闭</button></div>
+    <div class="tabs"><button data-logf="all" class="on">全部</button><button data-logf="game">牌局</button><button data-logf="chat">聊天</button><a id="logDl" target="_blank">下载完整记录</a></div>
+    <div id="logList"></div>
+    <form id="chatForm"><input id="chatIn" maxlength="200" placeholder="说点什么…" autocomplete="off"><button class="primary">发送</button></form>
+  </aside>
+
+  <aside id="ledgerPanel" class="panel" hidden>
+    <div class="panelHead"><h2>记账</h2><button data-close>关闭</button></div>
+    <p class="hint">净值 = 带出 + 桌上筹码 − 带入。离座的玩家也会保留在这里。</p>
+    <div id="ledger"></div>
+  </aside>
+
+  <aside id="histPanel" class="panel" hidden>
+    <div class="panelHead"><h2>历史牌局</h2><button data-close>关闭</button></div>
+    <p class="hint">最近 50 手。点开可以看每一步动作、亮出的牌和发牌验证。</p>
+    <div id="hist"></div>
+  </aside>
+
+  <aside id="fairPanel" class="panel" hidden>
+    <div class="panelHead"><h2>发牌公证</h2><button data-close>关闭</button></div>
+    <p class="hint">每手牌开始前服务器先公布种子的哈希，再由每位玩家提交自己的种子，结束后公开服务器种子。你的浏览器会自动重算整副牌并核对。<a href="/source" target="_blank">查看发牌代码</a></p>
+    <label>我的种子（留空则每手自动随机）<input id="mySeed" maxlength="64" placeholder="字母、数字、_ 或 -"></label>
+    <div id="fairNow"></div>
+  </aside>
+
+  <aside id="menuPanel" class="panel" hidden>
+    <div class="panelHead"><h2>设置</h2><button data-close>关闭</button></div>
+    <h3>我</h3>
+    <button id="awayBtn">下一手起暂离</button>
+    <button id="rebuyBtn">补充筹码</button>
+    <button id="soundBtn">提示音：开</button>
+    <button id="standBtn" class="danger">离开座位</button>
+    <h3>牌桌 <span id="adminNote" class="dim"></span></h3>
+    <div class="row3">
+      <label>小盲<input id="cfgSb" type="number" min="1"></label>
+      <label>大盲<input id="cfgBb" type="number" min="1"></label>
+      <label>带入上限<input id="cfgBuyin" type="number" min="10"></label>
+    </div>
+    <div class="row3">
+      <label>行动时限（秒）<input id="cfgSecs" type="number" min="10" max="300"></label>
+      <label class="check"><input id="cfgApprove" type="checkbox"> 入座需房主批准</label>
+    </div>
+    <label>全下发两次<select id="cfgTwice"><option value="no">关闭</option><option value="ask">询问玩家（全部同意才发两次）</option><option value="always">总是发两次</option></select></label>
+    <div id="adminBox">
+      <button id="cfgSave">保存牌桌设置</button>
+      <button id="runBtn">开始发牌</button>
+      <h3>玩家管理</h3>
+      <div id="adminSeats"></div>
+    </div>
+  </aside>
+</div>
+
+<script src="/fair.js"></script>
+<script src="/client.js"></script>
+</body>
+</html>
