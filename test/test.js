@@ -193,6 +193,47 @@ console.log('✓ 牌局中改设置下一手生效');
 }
 console.log('✓ 牌局中补码下一手生效');
 
+// 10. 中途入座：要等庄家位转过自己的座位才发牌，且第一手坐在庄家右手边，不在盲注位
+{
+  const t = new Table('wait');
+  t.pace = false;
+  const play = () => { // 开一手，所有人弃牌到结束
+    t.startHand();
+    const h = t.hand;
+    for (const seat of h.order) t.submitSeed(t.seats[seat].playerId, 'w' + t.handNo + seat);
+    const info = { button: t.button, order: h.order.slice() };
+    while (h.phase !== 'done') t.act(t.seats[h.toAct].playerId, 'fold');
+    return info;
+  };
+  t.sit('a', 'A', 0); t.sit('b', 'B', 3); t.sit('c', 'C', 6);
+  assert.ok(!t.seats[0].wait && !t.seats[6].wait, '开局前入座的人不用等');
+  assert.strictEqual(play().button, 0);
+  t.sit('d', 'D', 8); // 庄家在 0，下一手庄家到 3：8 号位没被转过，要等
+  t.sit('e', 'E', 1); // 1 号位在 0 和 3 之间：下一手就被转过
+  assert.ok(t.seats[8].wait && t.seats[1].wait);
+  assert.ok(t.view('d').seats[8].wait);
+  let r = play();
+  assert.strictEqual(r.button, 3);
+  assert.ok(r.order.includes(1) && !r.order.includes(8));
+  assert.strictEqual(r.order[r.order.length - 2], 1, '刚进来的人应当在庄家右手边，最后才轮到盲注');
+  r = play(); assert.strictEqual(r.button, 6); assert.ok(!r.order.includes(8));
+  r = play(); assert.strictEqual(r.button, 0); assert.ok(r.order.includes(8), '庄家位转过 8 号后开始发牌');
+  assert.ok(!t.seats[8].wait);
+  r = play(); assert.strictEqual(r.button, 1);
+  t.destroy();
+  // 只剩一个人能打时，等待的人直接入局
+  const u = new Table('wait2');
+  u.pace = false;
+  u.sit('a', 'A', 0); u.sit('b', 'B', 3);
+  u.startHand(); for (const seat of u.hand.order) u.submitSeed(u.seats[seat].playerId, 'x' + seat);
+  u.act(u.seats[u.hand.toAct].playerId, 'fold');
+  u.stand('b'); u.sit('c', 'C', 5);
+  u.startHand();
+  assert.strictEqual(u.hand.order.length, 2);
+  u.destroy();
+}
+console.log('✓ 中途入座要等庄家位转过');
+
 // 9. 摊牌：比不过前面已亮出的牌就默认盖牌；赢家一定亮牌；盖掉的牌别人看不到，自己可以再点亮
 {
   let mucks = 0;

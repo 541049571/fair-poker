@@ -198,6 +198,7 @@ function initTable(roomId) {
       if (won) tag = `<div class="tag win">+${won}${h.result.names[i] ? ' ' + h.result.names[i] : ''}</div>`;
       else if (done && p && h.result.names[i]) tag = `<div class="tag">${h.result.names[i]}</div>`;
       else if (p && p.last) tag = `<div class="tag ${p.folded ? '' : 'act'}">${esc(p.last)}</div>`;
+      else if (s.wait) tag = '<div class="tag">等庄位转过</div>';
       else if (s.addOn) tag = `<div class="tag">下手 +${s.addOn}</div>`;
       else if (s.sitOut) tag = '<div class="tag">暂离</div>';
       else if (!s.online) tag = '<div class="tag">掉线</div>';
