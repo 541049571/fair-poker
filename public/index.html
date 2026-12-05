@@ -14,6 +14,7 @@
   <label>你的昵称<input id="lobbyName" maxlength="16" placeholder="昵称"></label>
   <button id="create" class="primary">创建牌桌</button>
   <p class="links"><a href="/source">查看发牌代码</a> · <a href="/verify.html">验证工具</a></p>
+  <p class="fun">仅供朋友间娱乐，筹码只是记分，没有任何货币价值，禁止用于赌博。</p>
 </main>
 
 <!-- 牌桌 -->
@@ -42,6 +43,7 @@
   </div>
 
   <footer id="bar"></footer>
+  <div id="funLine" class="fun">仅供娱乐 · 筹码无货币价值 · 禁止赌博</div>
   <div id="toast" hidden></div>
   <div id="reqs"></div>
   <div id="dock">
@@ -52,6 +54,7 @@
   <dialog id="sitDlg">
     <form method="dialog">
       <h2>入座</h2>
+      <p class="fun">仅供朋友间娱乐，筹码只是记分，没有任何货币价值，禁止用于赌博。</p>
       <label>昵称<input id="sitName" maxlength="16" required></label>
       <label>带入筹码<input id="sitAmount" type="number" required></label>
       <div class="dlgBtns"><button value="cancel" formnovalidate>取消</button><button value="ok" class="primary">坐下</button></div>
@@ -76,6 +79,7 @@
   <aside id="ledgerPanel" class="panel" hidden>
     <div class="panelHead"><h2>记账</h2><button data-close>关闭</button></div>
     <p class="hint">净值 = 带出 + 桌上筹码 − 带入。离座的玩家也会保留在这里。</p>
+    <p class="fun">仅供朋友间娱乐，筹码只是记分，没有任何货币价值，禁止用于赌博。</p>
     <div id="ledger"></div>
   </aside>
 
