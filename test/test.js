@@ -193,6 +193,28 @@ console.log('✓ 牌局中改设置下一手生效');
 }
 console.log('✓ 牌局中补码下一手生效');
 
+// 11. 提前操作「过牌」：没人下注时自动过牌；有人下注就作废，等本人决定
+{
+  const t = new Table('pre');
+  t.pace = false;
+  t.sit('a', 'A', 0); t.sit('b', 'B', 3); t.sit('c', 'C', 6);
+  t.startHand();
+  const h = t.hand;
+  for (const seat of h.order) t.submitSeed(t.seats[seat].playerId, 'p' + seat);
+  while (h.phase === 'preflop') { const p = h.players.find(q => q.seat === h.toAct); t.act(t.seats[p.seat].playerId, h.currentBet > p.bet ? 'call' : 'check'); }
+  const [x, y, z] = h.players.map(p => p.seat), pid = s2 => t.seats[s2].playerId;
+  assert.strictEqual(h.toAct, x);
+  t.setPre(pid(y), 'check'); t.setPre(pid(z), 'check');
+  t.act(pid(x), 'check');
+  assert.strictEqual(h.phase, 'turn', '两人都预选了过牌，应当直接到转牌');
+  t.setPre(pid(y), 'check');
+  t.act(pid(x), 'raise', 20);
+  assert.strictEqual(h.toAct, y, '有人下注后预选的过牌作废，轮到本人');
+  assert.ok(!h.players.find(p => p.seat === y).folded && !h.players.find(p => p.seat === y).pre);
+  t.destroy();
+}
+console.log('✓ 提前操作「过牌」');
+
 // 10. 中途入座：要等庄家位转过自己的座位才发牌，且第一手坐在庄家右手边，不在盲注位
 {
   const t = new Table('wait');

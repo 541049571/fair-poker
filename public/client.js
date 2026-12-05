@@ -69,7 +69,7 @@ function initTable(roomId) {
   }
 
   // 服务器更新：旧服务器冻结后，轮询到新服务器已上线就立刻断开重连过去
-  let updTimer = null;
+  let updTimer = null, autoRabbit = '';
   function watchUpdate() {
     if (!S.frozen) { clearInterval(updTimer); updTimer = null; return; }
     if (updTimer) return;
@@ -226,7 +226,9 @@ function initTable(roomId) {
     $('#awayTop').hidden = $('#standTop').hidden = !seated;
     if (seated) $('#awayTop').textContent = S.seats[me].sitOut ? '我回来了' : '暂离';
     mergeLog();
-    $('#pot').textContent = h && h.pot ? '底池 ' + h.pot : '';
+    // 底池只算前几轮已经收进去的；本轮各人面前的下注单独显示在座位旁，这里另给一个合计
+    const inRound = h && h.phase !== 'done' ? h.players.reduce((x, p) => x + p.bet, 0) : 0;
+    $('#pot').innerHTML = h && h.pot ? `底池 ${h.pot - inRound}${inRound ? `<small>加本轮下注共 ${h.pot}</small>` : ''}` : '';
     let msg = '';
     const nSeated = S.seats.filter(Boolean).length;
     if (!h || h.phase === 'done') {
@@ -237,6 +239,12 @@ function initTable(roomId) {
     if (S.updating && h && h.phase !== 'done') msg += ' · 这手打完后服务器更新';
     $('#msg').textContent = msg;
 
+    // 自动看未发的牌：自己参与的牌局在翻牌后提前结束时，自动亮出剩下的公共牌（可在设置里关掉，关掉后仍可手动点）
+    if (h && h.phase === 'done' && !h.rabbit && h.board.length >= 3 && h.board.length < 5 && autoRabbit !== h.id
+      && store.get('fp_rabbit') !== 'off' && h.players.some(q => q.seat === me)) {
+      autoRabbit = h.id;
+      sendMsg({ t: 'rabbit' });
+    }
     const myTurn = !!h && h.toAct === me;
     if (myTurn && !wasMyTurn) beep();
     wasMyTurn = myTurn;
@@ -288,18 +296,28 @@ function initTable(roomId) {
         v = Math.max(minTo, Math.min(maxTo, Math.round(Number(v) || minTo)));
         $('#raiseRange').value = v; $('#raiseNum').value = v;
         $('#raiseVal').textContent = v + (v >= maxTo ? '（全下）' : '');
+        const base = h.pot + toCall; // 跟注之后的底池
+        $('#raisePct').textContent = base > 0 ? `${h.currentBet ? '加注额' : '下注'}相当于 ${Math.round((v - h.currentBet) / base * 100)}% 底池` : '';
       };
       // 第一层：三个主按钮，彼此分开；这一层没有任何能直接全下的按钮
+      // 常用加注额直接放在第一层：点一下只是带着这个数进入金额面板，还要再点「确认」才会下注
+      const clampTo = v => Math.max(minTo, Math.min(maxTo, Math.round(v)));
+      const bb = S.config.bb;
+      let quick = h.phase === 'preflop' && h.currentBet <= bb
+        ? [['2倍大盲', clampTo(bb * 2)], ['3倍', clampTo(bb * 3)], ['4倍', clampTo(bb * 4)]]
+        : [['½池', potTo(0.5)], ['¾池', potTo(0.75)], ['满池', potTo(1)]];
+      quick = quick.filter((q, i) => quick.findIndex(x => x[1] === q[1]) === i);
       const main = () => {
-        bar.innerHTML = `<div class="acts main">
+        bar.innerHTML = `${canRaise ? `<div class="quick"><span>${verb}</span>${quick.map(q => `<button data-q="${q[1]}">${q[0]}<i>${q[1]}</i></button>`).join('')}<button data-a="open">自定义</button></div>` : ''}
+        <div class="acts main">
           <button data-a="fold" class="danger">弃牌</button>
           ${toCall > 0 ? `<button data-a="call" class="primary">跟注 ${toCall}${toCall >= seat.stack ? '（全下）' : ''}</button>` : '<button data-a="check" class="primary">过牌</button>'}
-          ${canRaise ? `<button data-a="open" class="raise">${verb}…</button>` : ''}
         </div><button data-a="extend" class="linkBtn" title="每次行动可加时一次">加时</button>`;
       };
       // 第二层：选金额。滑杆和快捷档位只改数字，点「确认」才下注
       const panel = () => {
-        bar.innerHTML = `<div class="sizer">
+        bar.innerHTML = `<div class="potInfo">底池共 ${h.pot}${toCall ? ` · 跟注需 ${toCall}` : ''} · 你还有 ${seat.stack} · <b id="raisePct"></b></div>
+        <div class="sizer">
           <button data-to="${minTo}">最小</button><button data-to="${potTo(0.5)}">½池</button><button data-to="${potTo(0.75)}">¾池</button><button data-to="${potTo(1)}">满池</button>
           <span class="grow"></span><button data-to="${maxTo}" class="danger">全下</button>
         </div>
@@ -313,6 +331,7 @@ function initTable(roomId) {
           <button data-a="back">返回</button>
           <button data-a="raise" class="raise">确认${verb}到 <b id="raiseVal">${minTo}</b></button>
         </div>`;
+        setTo(minTo);
         $('#raiseRange').oninput = e => setTo(e.target.value);
         $('#raiseNum').onchange = e => setTo(e.target.value);
       };
@@ -336,6 +355,7 @@ function initTable(roomId) {
         const a = b.dataset.a;
         if (b.dataset.to) return setTo(b.dataset.to);
         if (b.dataset.step) return setTo(Number($('#raiseNum').value) + Number(b.dataset.step) * S.config.bb);
+        if (b.dataset.q) { panel(); return setTo(b.dataset.q); }
         if (a === 'open') return panel();
         if (a === 'back') return main();
         if (a === 'extend') { b.disabled = true; return sendMsg({ t: 'extend' }); }
@@ -364,7 +384,7 @@ function initTable(roomId) {
       const who = h.toAct >= 0 && S.seats[h.toAct] ? '等待 ' + esc(S.seats[h.toAct].name) + ' 行动 · ' : '';
       bar.innerHTML = `<div class="acts pre">
         <button data-pre="checkfold" class="${pre === 'checkfold' ? 'on' : ''}">${pre === 'checkfold' ? '☑' : '☐'} 过牌/弃牌</button>
-        <button data-pre="fold" class="${pre === 'fold' ? 'on' : ''}">${pre === 'fold' ? '☑' : '☐'} 弃牌</button>
+        <button data-pre="check" class="${pre === 'check' ? 'on' : ''}">${pre === 'check' ? '☑' : '☐'} 过牌</button>
       </div><span class="dim">${who}可提前选好，轮到你时自动执行</span>`;
       bar.onclick = e => {
         const b = e.target.closest('[data-pre]');
@@ -522,6 +542,7 @@ function initTable(roomId) {
     $('#awayBtn').hidden = $('#rebuyBtn').hidden = $('#standBtn').hidden = !seat;
     if (seat) $('#awayBtn').textContent = seat.sitOut ? '我回来了' : '下一手起暂离';
     $('#soundBtn').textContent = '提示音：' + (store.get('fp_sound') === 'off' ? '关' : '开');
+    $('#rabbitBtn').textContent = '自动看未发的牌：' + (store.get('fp_rabbit') === 'off' ? '关' : '开');
     $('#adminNote').textContent = S.you.owner ? '（你是房主）' : S.you.admin ? '（房主不在，你可以代管）' : '（只有房主能修改）';
     $('#adminBox').hidden = !S.you.admin;
     for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgApprove', '#cfgTwice']) $(id).disabled = !S.you.admin;
@@ -591,6 +612,7 @@ function initTable(roomId) {
     $('#dockIn').value = '';
   };
   $('#rebuyBtn').onclick = askRebuy;
+  $('#rabbitBtn').onclick = () => { store.set('fp_rabbit', store.get('fp_rabbit') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
   $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };

@@ -220,3 +220,17 @@ footer.arming .acts.main { opacity: .55; }
 }
 /* 发两次：全下前已发出的公共牌两次共用，第二行只显示重发的牌 */
 .card.ghost { background: none; box-shadow: none; border: 1px dashed #ffffff22; }
+/* 底池与本轮下注分开显示 */
+#pot { text-align: center; line-height: 1.25; }
+#pot small { display: block; font-size: 11px; font-weight: 400; color: #cfe5dc; }
+.potInfo { font-size: 13px; color: var(--dim); width: 100%; max-width: 600px; text-align: center; }
+.potInfo b { color: var(--accent); font-weight: 600; }
+.chip { border: 1px solid #e9b94966; }
+#pot { border-radius: 14px; }
+/* 第一层的常用加注额：小按钮一排，和主按钮隔开；点了只是预填金额 */
+.quick { display: flex; gap: 8px; align-items: stretch; width: 100%; max-width: 600px; margin-bottom: 6px; }
+.quick span { align-self: center; font-size: 12px; color: var(--dim); flex: none; }
+.quick button { flex: 1; padding: 6px 2px; font-size: 13px; line-height: 1.2; background: #24507a; border-color: #2f6aa1; white-space: nowrap; }
+.quick button i { display: block; font-style: normal; font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums; }
+.quick button[data-a] { background: #2a323b; border-color: var(--line); }
+footer.arming .quick { opacity: .55; }
