@@ -109,7 +109,12 @@ const cleanName = n => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().sl
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', ws => {
   let room = null;
+  let windowStart = 0, inWindow = 0;
   ws.on('message', raw => {
+    // 频率限制：每个连接每秒最多处理 20 条消息，超出的直接丢弃
+    const now = Date.now();
+    if (now - windowStart > 1000) { windowStart = now; inWindow = 0; }
+    if (++inWindow > 20) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
@@ -139,6 +144,7 @@ wss.on('connection', ws => {
       err = t.chat(i >= 0 ? t.seats[i].name : ws.name + '(旁观)', m.text);
     }
     else if (m.t === 'setStack') err = t.setStack(ws.pid, m.seat, m.stack);
+    else if (m.t === 'pre') err = t.setPre(ws.pid, m.v);
     else if (m.t === 'extend') err = t.extend(ws.pid);
     else if (m.t === 'rit') err = t.voteTwice(ws.pid, !!m.yes);
     else if (m.t === 'kick') err = t.kick(ws.pid, m.seat);

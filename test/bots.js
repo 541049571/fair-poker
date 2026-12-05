@@ -16,6 +16,7 @@ for (let i = 0; i < Number(count); i++) {
     if (s.t !== 'state') return;
     const me = s.you.seat;
     if (me < 0) {
+      if (s.you.pending) return;
       const free = s.seats.map((x, k) => (x ? -1 : k)).filter(k => k >= 0);
       if (free.length) ws.send(JSON.stringify({ t: 'sit', seat: free[(i * 3 + 2) % free.length] }));
       return;

@@ -238,7 +238,7 @@ function initTable(roomId) {
     const h = S.hand, me = S.you.seat, bar = $('#bar');
     const seat = me >= 0 ? S.seats[me] : null;
     const shown = h && h.result ? Object.keys(h.result.shown).length : 0;
-    const key = JSON.stringify([me, S.running, S.you.admin, S.you.pending, h && [h.id, h.phase, h.toAct, h.currentBet, shown, h.rit && Object.keys(h.rit.votes).length], seat && [seat.stack, seat.sitOut], S.seats.filter(Boolean).length]);
+    const key = JSON.stringify([me, S.running, S.you.admin, S.you.pending, S.you.pre, h && [h.id, h.phase, h.toAct, h.currentBet, shown, h.rit && Object.keys(h.rit.votes).length], seat && [seat.stack, seat.sitOut], S.seats.filter(Boolean).length]);
     if (key === barKey) return; // 避免重绘打断正在拖动的滑杆
     barKey = key;
     const idle = !h || h.phase === 'done';
@@ -265,34 +265,80 @@ function initTable(roomId) {
       const maxTo = p.bet + seat.stack;
       const minTo = Math.min(h.currentBet + h.minRaise, maxTo);
       const canRaise = maxTo > h.currentBet;
+      const verb = h.currentBet ? '加注' : '下注';
       const potTo = f => Math.max(minTo, Math.min(maxTo, Math.round(h.currentBet + (h.pot + toCall) * f)));
-      bar.innerHTML = `
-        ${canRaise ? `<div class="sizer">
-          <button data-to="${minTo}">最小</button><button data-to="${potTo(0.5)}">½池</button><button data-to="${potTo(0.75)}">¾池</button><button data-to="${potTo(1)}">满池</button><button data-to="${maxTo}">全下</button>
-          <input id="raiseRange" type="range" min="${minTo}" max="${maxTo}" value="${minTo}" step="1">
-          <input id="raiseNum" type="number" min="${minTo}" max="${maxTo}" value="${minTo}">
-        </div>` : ''}
-        <div class="acts">
-          <button data-a="extend" class="mini" title="每次行动可加时一次">加时</button>
-          <button data-a="fold" class="danger">弃牌</button>
-          ${toCall > 0 ? `<button data-a="call" class="primary">跟注 ${toCall}</button>` : '<button data-a="check" class="primary">过牌</button>'}
-          ${canRaise ? `<button data-a="raise" class="raise">${h.currentBet ? '加注到' : '下注'} <b id="raiseVal">${minTo}</b></button>` : ''}
-        </div>`;
       const setTo = v => {
         v = Math.max(minTo, Math.min(maxTo, Math.round(Number(v) || minTo)));
-        $('#raiseRange').value = v; $('#raiseNum').value = v; $('#raiseVal').textContent = v;
+        $('#raiseRange').value = v; $('#raiseNum').value = v;
+        $('#raiseVal').textContent = v + (v >= maxTo ? '（全下）' : '');
       };
-      if (canRaise) {
+      // 第一层：三个主按钮，彼此分开；这一层没有任何能直接全下的按钮
+      const main = () => {
+        bar.innerHTML = `<div class="acts main">
+          <button data-a="fold" class="danger">弃牌</button>
+          ${toCall > 0 ? `<button data-a="call" class="primary">跟注 ${toCall}${toCall >= seat.stack ? '（全下）' : ''}</button>` : '<button data-a="check" class="primary">过牌</button>'}
+          ${canRaise ? `<button data-a="open" class="raise">${verb}…</button>` : ''}
+        </div><button data-a="extend" class="linkBtn" title="每次行动可加时一次">加时</button>`;
+      };
+      // 第二层：选金额。滑杆和快捷档位只改数字，点「确认」才下注
+      const panel = () => {
+        bar.innerHTML = `<div class="sizer">
+          <button data-to="${minTo}">最小</button><button data-to="${potTo(0.5)}">½池</button><button data-to="${potTo(0.75)}">¾池</button><button data-to="${potTo(1)}">满池</button>
+          <span class="grow"></span><button data-to="${maxTo}" class="danger">全下</button>
+        </div>
+        <div class="sizer">
+          <button data-step="-1" class="pm">−</button>
+          <input id="raiseNum" type="number" inputmode="numeric" min="${minTo}" max="${maxTo}" value="${minTo}">
+          <button data-step="1" class="pm">+</button>
+          <input id="raiseRange" type="range" min="${minTo}" max="${maxTo}" value="${minTo}" step="1">
+        </div>
+        <div class="acts main">
+          <button data-a="back">返回</button>
+          <button data-a="raise" class="raise">确认${verb}到 <b id="raiseVal">${minTo}</b></button>
+        </div>`;
         $('#raiseRange').oninput = e => setTo(e.target.value);
         $('#raiseNum').onchange = e => setTo(e.target.value);
-      }
-      bar.onclick = e => {
+      };
+      main();
+      bar.onclick = async e => {
         const b = e.target.closest('button');
         if (!b) return;
+        const a = b.dataset.a;
         if (b.dataset.to) return setTo(b.dataset.to);
-        if (b.dataset.a === 'extend') { b.disabled = true; return sendMsg({ t: 'extend' }); }
-        if (b.dataset.a === 'raise') sendMsg({ t: 'act', a: 'raise', amount: Number($('#raiseNum').value) });
-        else if (b.dataset.a) sendMsg({ t: 'act', a: b.dataset.a });
+        if (b.dataset.step) return setTo(Number($('#raiseNum').value) + Number(b.dataset.step) * S.config.bb);
+        if (a === 'open') return panel();
+        if (a === 'back') return main();
+        if (a === 'extend') { b.disabled = true; return sendMsg({ t: 'extend' }); }
+        if (a === 'fold') {
+          if (toCall === 0 && !(await ask('现在没有人下注，可以免费过牌。确定要弃牌吗？', '仍然弃牌'))) return;
+          return sendMsg({ t: 'act', a: 'fold' });
+        }
+        if (a === 'call') {
+          if (toCall >= seat.stack && !(await ask(`跟注需要全下 ${toCall}，确定吗？`, `全下 ${toCall}`))) return;
+          return sendMsg({ t: 'act', a: 'call' });
+        }
+        if (a === 'check') return sendMsg({ t: 'act', a: 'check' });
+        if (a === 'raise') {
+          const amount = Number($('#raiseNum').value);
+          if (amount >= maxTo) { if (!(await ask(`确定全下 ${amount} 吗？`, `全下 ${amount}`))) return; }
+          else if (amount - p.bet > seat.stack / 2 && !(await ask(`${verb}到 ${amount}，超过你剩余筹码的一半，确定吗？`, `${verb}到 ${amount}`))) return;
+          return sendMsg({ t: 'act', a: 'raise', amount });
+        }
+      };
+      return;
+    }
+    // 还没轮到自己：可以预选操作，轮到时服务器自动执行（切到别的应用也生效）
+    const mp = h && h.players.find(q => q.seat === me);
+    if (mp && !mp.folded && !mp.allIn && ['preflop', 'flop', 'turn', 'river'].includes(h.phase)) {
+      const pre = S.you.pre;
+      const who = h.toAct >= 0 && S.seats[h.toAct] ? '等待 ' + esc(S.seats[h.toAct].name) + ' 行动 · ' : '';
+      bar.innerHTML = `<div class="acts pre">
+        <button data-pre="checkfold" class="${pre === 'checkfold' ? 'on' : ''}">${pre === 'checkfold' ? '☑' : '☐'} 过牌/弃牌</button>
+        <button data-pre="fold" class="${pre === 'fold' ? 'on' : ''}">${pre === 'fold' ? '☑' : '☐'} 弃牌</button>
+      </div><span class="dim">${who}可提前选好，轮到你时自动执行</span>`;
+      bar.onclick = e => {
+        const b = e.target.closest('[data-pre]');
+        if (b) sendMsg({ t: 'pre', v: S.you.pre === b.dataset.pre ? null : b.dataset.pre });
       };
       return;
     }
@@ -311,6 +357,18 @@ function initTable(roomId) {
       else if (b.dataset.m === 'rebuy') askRebuy();
       else sendMsg({ t: b.dataset.m });
     };
+  }
+
+  // 二次确认弹窗：取消在左、确认在右，两个按钮分开
+  function ask(msg, okText) {
+    return new Promise(resolve => {
+      const d = $('#confirmDlg');
+      $('#confirmMsg').textContent = msg;
+      $('#confirmOk').textContent = okText;
+      d.onclose = () => resolve(d.returnValue === 'ok');
+      d.returnValue = 'cancel';
+      d.showModal();
+    });
   }
 
   function askRebuy() {

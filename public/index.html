@@ -57,6 +57,13 @@
     </form>
   </dialog>
 
+  <dialog id="confirmDlg">
+    <form method="dialog">
+      <p id="confirmMsg"></p>
+      <div class="dlgBtns apart"><button value="cancel">取消</button><button value="ok" id="confirmOk" class="danger"></button></div>
+    </form>
+  </dialog>
+
   <aside id="logPanel" class="panel" hidden>
     <div class="panelHead"><h2>记录与聊天</h2><button data-close>关闭</button></div>
     <div class="tabs"><button data-logf="all" class="on">全部</button><button data-logf="game">牌局</button><button data-logf="chat">聊天</button><a id="logDl" target="_blank">下载完整记录</a></div>

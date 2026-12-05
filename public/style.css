@@ -185,3 +185,16 @@ header button { white-space: nowrap; flex: none; }
   header { gap: 4px; padding: 6px; overflow-x: auto; }
   header button { padding: 5px 6px; font-size: 12px; }
 }
+
+/* 操作栏：主按钮分开摆放，防误触 */
+.acts.main { gap: 18px; }
+.acts.main button { padding: 15px 6px; }
+.acts.pre button { flex: 0 1 190px; font-size: 15px; font-weight: 400; }
+.acts.pre button.on { background: var(--accent); color: #1b1503; border-color: var(--accent); font-weight: 600; }
+.linkBtn { background: none; border: none; color: var(--dim); font-size: 13px; padding: 2px 10px; text-decoration: underline; }
+.sizer .pm { width: 44px; font-size: 20px; padding: 2px 0; }
+.sizer .danger { margin-left: 14px; }
+.dlgBtns.apart { justify-content: space-between; margin-top: 22px; }
+.dlgBtns.apart button { padding: 12px 18px; }
+#confirmMsg { margin: 4px 0; font-size: 16px; }
+footer { min-height: 132px; }
