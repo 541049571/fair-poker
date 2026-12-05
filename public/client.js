@@ -430,7 +430,7 @@ function initTable(roomId) {
     if (!seat) return;
     const room = S.config.buyin - seat.stack;
     if (room <= 0) return toast('筹码已达带入上限');
-    const v = prompt(`补充多少筹码？（最多 ${room}）`, room);
+    const v = prompt(`补充多少筹码？（最多 ${room}）`, Math.min(room, S.config.bb * 100));
     if (v === null) return;
     sendMsg({ t: 'rebuy', amount: Number(v) });
   }
@@ -537,7 +537,7 @@ function initTable(roomId) {
     sitSeat = Number(b.dataset.sit);
     $('#sitName').value = store.get('fp_name') || '';
     const a = $('#sitAmount');
-    a.min = S.config.bb; a.max = S.config.buyin; a.value = S.config.buyin;
+    a.min = S.config.bb; a.max = S.config.buyin; a.value = Math.min(S.config.buyin, S.config.bb * 100);
     $('#sitDlg').showModal();
   };
   $('#sitDlg').onclose = () => {
