@@ -36,7 +36,7 @@ header button.dot::after { content: ""; position: absolute; top: -3px; right: -3
 .badge.ok { border-color: var(--ok); color: var(--ok); }
 .badge.bad { border-color: var(--bad); color: var(--bad); background: #3a1c1e; }
 
-#table { flex: 1; position: relative; min-height: 400px; width: 100%; max-width: 1040px; margin: 0 auto; }
+#table { flex: 1; position: relative; min-height: 340px; width: 100%; max-width: 1040px; margin: 0 auto; }
 #felt { position: absolute; inset: 19% 10% 15%; border-radius: 999px; background: radial-gradient(ellipse at center, #2a7a5e, #1b5a45 60%, #154636); border: 12px solid #2b2019; outline: 2px solid #4a382b; box-shadow: 0 14px 50px #000a, inset 0 0 0 2px #ffffff14, inset 0 0 60px #0007;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
 #board { display: flex; gap: 6px; min-height: 66px; }
@@ -166,10 +166,22 @@ label.check input { width: auto; margin: 0; }
 #board.twice .card { width: 38px; height: 52px; font-size: 16px; } #board.twice .card i { font-size: 15px; }
 .acts button.mini { flex: 0 0 auto; font-size: 13px; padding: 6px 10px; font-weight: 400; align-self: center; }
 select { font: inherit; background: #12161a; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; margin-top: 4px; }
-#dock { display: none; }
+.card.deal { animation: dealIn .38s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes dealIn { from { opacity: 0; transform: translateY(-28px) scale(.7) rotate(-8deg); } }
+/* 聊天栏：窄屏时夹在牌桌和操作栏之间，宽屏时固定在左下角 */
+footer { order: 2; }
+#dock { order: 1; display: flex; flex-direction: column; gap: 4px; padding: 4px 10px 6px; background: #0004; }
+#dockLog { height: 36px; overflow-y: auto; font-size: 12px; line-height: 18px; color: #c5ced6; }
+#dockLog .chat { color: #9fd0ff; }
+#dockForm { display: flex; gap: 6px; }
+#dockForm input { padding: 6px 10px; font-size: 14px; border-radius: 999px; }
+#dockForm button { padding: 4px 14px; font-size: 13px; border-radius: 999px; white-space: nowrap; }
 @media (min-width: 1150px) {
-  #dock { display: flex; flex-direction: column; position: fixed; left: 12px; bottom: 12px; width: 270px; height: 170px; background: #000a; border: 1px solid var(--line); border-radius: 10px; padding: 8px; z-index: 5; }
-  #dockLog { flex: 1; overflow-y: auto; font-size: 12px; color: #c5ced6; }
-  #dockLog .chat { color: #9fd0ff; }
-  #dockForm input { padding: 5px 8px; font-size: 13px; margin-top: 6px; }
+  #dock { position: fixed; left: 12px; bottom: 12px; width: 280px; height: 180px; background: #000a; border: 1px solid var(--line); border-radius: 10px; padding: 8px; z-index: 5; }
+  #dockLog { flex: 1; height: auto; }
+}
+header button { white-space: nowrap; flex: none; }
+@media (max-width: 640px) {
+  header { gap: 4px; padding: 6px; overflow-x: auto; }
+  header button { padding: 5px 6px; font-size: 12px; }
 }

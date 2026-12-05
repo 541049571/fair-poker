@@ -51,6 +51,7 @@ console.log('✓ 牌型比较');
 // 4. 随机对局：筹码守恒，且每手牌都能用公开数据重算出相同的牌
 function simulate(nPlayers, hands) {
   const t = new Table('sim' + nPlayers);
+  t.pace = false;
   for (let i = 0; i < nPlayers; i++) t.sit('p' + i, 'P' + i, i * (9 / nPlayers | 0));
   const total = nPlayers * t.config.buyin;
   let played = 0;

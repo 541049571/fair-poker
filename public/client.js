@@ -133,18 +133,29 @@ function initTable(roomId) {
 
   // ---------- 渲染 ----------
   const SUIT = { c: '♣', d: '♦', h: '♥', s: '♠' };
-  const cardHtml = c => c
-    ? `<span class="card ${c[1] === 'h' || c[1] === 'd' ? 'red' : ''}">${c[0] === 'T' ? '10' : c[0]}<i>${SUIT[c[1]]}</i></span>`
-    : '<span class="card back"></span>';
+  // 发牌动画：每张牌第一次出现（或由牌背翻成牌面）时滑入，同一批新牌依次错开
+  let seenHand = null, seen = new Set(), dealN = 0;
+  const cardHtml = (c, key) => {
+    let cls = '', st = '';
+    if (typeof key === 'string') {
+      const k = key + (c ? 'f' : 'b');
+      if (!seen.has(k)) { seen.add(k); cls = ' deal'; st = ` style="animation-delay:${dealN++ * 120}ms"`; }
+    }
+    return c
+      ? `<span class="card${cls} ${c[1] === 'h' || c[1] === 'd' ? 'red' : ''}"${st}>${c[0] === 'T' ? '10' : c[0]}<i>${SUIT[c[1]]}</i></span>`
+      : `<span class="card back${cls}"${st}></span>`;
+  };
   // 9 个座位在桌边的位置（百分比），0 号位在正下方，顺时针
   const POS = [[50, 88], [21, 81], [9, 50], [17, 21], [38, 13], [62, 13], [83, 21], [91, 50], [79, 81]];
   const CENTER = [50, 48];
   const toward = (p, f) => [p[0] + (CENTER[0] - p[0]) * f, p[1] + (CENTER[1] - p[1]) * f];
-  const PHASE = { seeding: '交换种子中…', preflop: '翻牌前', flop: '翻牌', turn: '转牌', river: '河牌', rit: '全下！是否发两次？', done: '' };
+  const PHASE = { seeding: '交换种子中…', preflop: '翻牌前', flop: '翻牌', turn: '转牌', river: '河牌', rit: '全下！是否发两次？', runout: '全下，发牌中…', done: '' };
   const hhmm = ts => new Date(ts).toTimeString().slice(0, 5);
 
   function render() {
     const h = S.hand, me = S.you.seat, seated = me >= 0;
+    if ((h && h.id) !== seenHand) { seenHand = h && h.id; seen = new Set(); }
+    dealN = 0;
     $('#blinds').textContent = `盲注 ${S.config.sb}/${S.config.bb} · 第 ${S.handNo} 手`;
 
     // 座位：自己始终显示在正下方
@@ -163,7 +174,7 @@ function initTable(roomId) {
       const won = done && h.result.won[i];
       let cards = '';
       if (p && h.phase !== 'seeding' && (p.cards || !p.folded)) {
-        cards = `<div class="cards ${p.folded ? 'folded' : ''}">${p.cards ? p.cards.map(cardHtml).join('') : cardHtml() + cardHtml()}</div>`;
+        cards = `<div class="cards ${p.folded ? 'folded' : ''}">${p.cards ? p.cards.map((c, j) => cardHtml(c, 's' + i + j)).join('') : cardHtml(null, 's' + i + '0') + cardHtml(null, 's' + i + '1')}</div>`;
       }
       let tag = '';
       if (won) tag = `<div class="tag win">+${won}${h.result.names[i] ? ' ' + h.result.names[i] : ''}</div>`;
@@ -191,14 +202,14 @@ function initTable(roomId) {
     }
     $('#seats').innerHTML = html;
 
-    const b2 = h && h.result && h.result.board2;
+    const b2 = h && h.board2;
     $('#board').innerHTML = !h ? '' : b2
-      ? `<div class="brow"><em>第一次</em>${h.board.map(cardHtml).join('')}</div><div class="brow"><em>第二次</em>${b2.map(cardHtml).join('')}</div>`
-      : `<div class="brow">${h.board.map(cardHtml).join('')}</div>`;
+      ? `<div class="brow"><em>第一次</em>${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}</div><div class="brow"><em>第二次</em>${b2.map((c, j) => cardHtml(c, 'c' + j)).join('')}</div>`
+      : `<div class="brow">${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}</div>`;
     $('#board').classList.toggle('twice', !!b2);
     $('#awayTop').hidden = $('#standTop').hidden = !seated;
     if (seated) $('#awayTop').textContent = S.seats[me].sitOut ? '我回来了' : '暂离';
-    $('#dockLog').innerHTML = S.log.slice(-7).map(e => `<div class="${e.kind}">${esc(e.text)}</div>`).join('');
+    $('#dockLog').innerHTML = S.log.slice(-12).map(e => `<div class="${e.kind}">${esc(e.text)}</div>`).join('');
     $('#dockLog').scrollTop = 1e6;
     $('#pot').textContent = h && h.pot ? '底池 ' + h.pot : '';
     let msg = '';
