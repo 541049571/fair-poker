@@ -171,7 +171,7 @@ select { font: inherit; background: #12161a; color: var(--text); border: 1px sol
 /* 聊天栏：窄屏时夹在牌桌和操作栏之间，宽屏时固定在左下角 */
 footer { order: 2; }
 #dock { order: 1; display: flex; flex-direction: column; gap: 4px; padding: 4px 10px 6px; background: #0004; }
-#dockLog { height: 36px; overflow-y: auto; font-size: 12px; line-height: 18px; color: #c5ced6; }
+#dockLog { height: min(90px, 12vh); overflow-y: auto; font-size: 12px; line-height: 18px; color: #c5ced6; }
 #dockLog .chat { color: #9fd0ff; }
 #dockForm { display: flex; gap: 6px; }
 #dockForm input { padding: 6px 10px; font-size: 14px; border-radius: 999px; }
