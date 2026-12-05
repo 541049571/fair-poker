@@ -193,7 +193,7 @@ console.log('✓ 牌局中改设置下一手生效');
 }
 console.log('✓ 牌局中补码下一手生效');
 
-// 12. 延时卡：轮到自己才能用，每次 20 秒，用完为止，每 10 手回充 10 秒且不超过上限
+// 12. 延时卡：轮到自己才能用，每次 20 秒，用完为止，按手数均匀回充且不超过上限
 {
   const t = new Table('bank');
   t.join('a');
@@ -212,8 +212,10 @@ console.log('✓ 牌局中补码下一手生效');
   assert.strictEqual(actor().bank, 0);
   assert.ok(t.extend(actor().playerId), '用完后应当拒绝');
   const who = actor();
-  for (let k = 0; k < 10; k++) { while (t.hand.phase !== 'done') t.act(t.seats[t.hand.toAct].playerId, 'fold'); play(); }
-  assert.strictEqual(who.bank, 10, '10 手后回充 10 秒');
+  for (let k = 0; k < 5; k++) { while (t.hand.phase !== 'done') t.act(t.seats[t.hand.toAct].playerId, 'fold'); play(); }
+  assert.strictEqual(who.bank, 30, '60 秒 10 手回满：每手回充 6 秒');
+  for (let k = 0; k < 8; k++) { while (t.hand.phase !== 'done') t.act(t.seats[t.hand.toAct].playerId, 'fold'); play(); }
+  assert.strictEqual(who.bank, 60, '回充不超过上限');
   assert.ok(t.seats.filter(Boolean).every(x => x.bank <= 60));
   while (t.hand.phase !== 'done') t.act(t.seats[t.hand.toAct].playerId, 'fold');
   assert.strictEqual(t.setConfig('a', { sb: 5, bb: 10, buyin: 1000, timeBank: 0 }), undefined);

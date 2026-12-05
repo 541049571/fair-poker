@@ -544,11 +544,11 @@ function initTable(roomId) {
     $('#soundBtn').textContent = '提示音：' + (store.get('fp_sound') === 'off' ? '关' : '开');
     $('#adminNote').textContent = S.you.owner ? '（你是房主）' : S.you.admin ? '（房主不在，你可以代管）' : '（只有房主能修改）';
     $('#adminBox').hidden = !S.you.admin;
-    for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgBank', '#cfgApprove', '#cfgTwice']) $(id).disabled = !S.you.admin;
+    for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgBank', '#cfgBankHands', '#cfgApprove', '#cfgTwice']) $(id).disabled = !S.you.admin;
     if (!$('#menuPanel').dataset.filled) {
       $('#menuPanel').dataset.filled = '1';
       $('#cfgSb').value = S.config.sb; $('#cfgBb').value = S.config.bb; $('#cfgBuyin').value = S.config.buyin;
-      $('#cfgSecs').value = S.config.actSecs; $('#cfgBank').value = S.config.timeBank; $('#cfgApprove').checked = S.config.approve; $('#cfgTwice').value = S.config.runTwice;
+      $('#cfgSecs').value = S.config.actSecs; $('#cfgBank').value = S.config.timeBank; $('#cfgBankHands').value = S.config.bankHands; $('#cfgApprove').checked = S.config.approve; $('#cfgTwice').value = S.config.runTwice;
     }
     $('#runBtn').textContent = S.running ? '这手结束后暂停' : '开始发牌';
     $('#adminSeats').innerHTML = S.seats.filter(Boolean).map(s =>
@@ -613,7 +613,7 @@ function initTable(roomId) {
   $('#rebuyBtn').onclick = askRebuy;
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
-  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
+  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), bankHands: Number($('#cfgBankHands').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
   $('#runBtn').onclick = () => sendMsg({ t: S.running ? 'pause' : 'start' });
   $('#adminSeats').onclick = e => {
     const b = e.target.closest('button');
