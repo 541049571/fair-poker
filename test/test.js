@@ -168,4 +168,28 @@ console.log('✓ 看未发的公共牌');
   t.destroy();
 }
 console.log('✓ 牌局中改设置下一手生效');
+
+// 8. 牌局中补码：这手结束后到账，记账同步，且不超过带入上限
+{
+  const t = new Table('addon');
+  t.pace = false;
+  t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 2000, actSecs: 30 });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 5, 1000);
+  t.startHand();
+  t.submitSeed('a', 's1'); t.submitSeed('b', 's2');
+  assert.strictEqual(t.rebuy('a', 500), undefined);
+  assert.ok(t.rebuy('b', 5000), '超过带入上限应当拒绝');
+  assert.strictEqual(t.rebuy('b', 2000), undefined);
+  const sa = t.seats[0], sb = t.seats[5];
+  const inPlay = () => sa.stack + sb.stack + t.hand.players.reduce((x, p) => x + (t.hand.phase === 'done' ? 0 : p.total), 0);
+  assert.strictEqual(inPlay(), 2000, '这手牌进行中筹码不能变');
+  t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  assert.strictEqual(sb.stack, 2000, '补码后封顶到带入上限');
+  assert.strictEqual(t.ledger.get('a').buyIn, 1500);
+  assert.strictEqual(sa.stack + sb.stack, t.ledger.get('a').buyIn + t.ledger.get('b').buyIn, '记账与筹码一致');
+  assert.ok(!sa.addOn && !sb.addOn);
+  t.destroy();
+}
+console.log('✓ 牌局中补码下一手生效');
 console.log('全部通过');

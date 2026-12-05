@@ -198,6 +198,7 @@ function initTable(roomId) {
       if (won) tag = `<div class="tag win">+${won}${h.result.names[i] ? ' ' + h.result.names[i] : ''}</div>`;
       else if (done && p && h.result.names[i]) tag = `<div class="tag">${h.result.names[i]}</div>`;
       else if (p && p.last) tag = `<div class="tag ${p.folded ? '' : 'act'}">${esc(p.last)}</div>`;
+      else if (s.addOn) tag = `<div class="tag">下手 +${s.addOn}</div>`;
       else if (s.sitOut) tag = '<div class="tag">暂离</div>';
       else if (!s.online) tag = '<div class="tag">掉线</div>';
       else if (i === me && S.you.hand && !done) tag = `<div class="tag">${S.you.hand}</div>`;
@@ -428,11 +429,14 @@ function initTable(roomId) {
   function askRebuy() {
     const seat = S.seats[S.you.seat];
     if (!seat) return;
+    const h = S.hand, mp = h && h.phase !== 'done' && h.players.find(q => q.seat === S.you.seat);
+    const playing = mp && !mp.folded; // 还在这手牌里：登记后这手结束时到账
     const room = S.config.buyin - seat.stack;
-    if (room <= 0) return toast('筹码已达带入上限');
-    const v = prompt(`补充多少筹码？（最多 ${room}）`, Math.min(room, S.config.bb * 100));
+    if (room <= 0 && !playing) return toast('筹码已达带入上限');
+    const v = prompt(playing ? `补充多少筹码？这手结束后到账（带入上限 ${S.config.buyin}）` : `补充多少筹码？（最多 ${room}）`, Math.min(playing ? S.config.buyin : room, S.config.bb * 100));
     if (v === null) return;
     sendMsg({ t: 'rebuy', amount: Number(v) });
+    if (playing) toast('已登记，这手结束后到账');
   }
 
   function verifyLink(r) {
