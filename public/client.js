@@ -69,7 +69,7 @@ function initTable(roomId) {
   }
 
   // 服务器更新：旧服务器冻结后，轮询到新服务器已上线就立刻断开重连过去
-  let updTimer = null, autoRabbit = '';
+  let updTimer = null;
   function watchUpdate() {
     if (!S.frozen) { clearInterval(updTimer); updTimer = null; return; }
     if (updTimer) return;
@@ -239,12 +239,6 @@ function initTable(roomId) {
     if (S.updating && h && h.phase !== 'done') msg += ' · 这手打完后服务器更新';
     $('#msg').textContent = msg;
 
-    // 自动看未发的牌：自己参与的牌局在翻牌后提前结束时，自动亮出剩下的公共牌（可在设置里关掉，关掉后仍可手动点）
-    if (h && h.phase === 'done' && !h.rabbit && h.board.length >= 3 && h.board.length < 5 && autoRabbit !== h.id
-      && store.get('fp_rabbit') !== 'off' && h.players.some(q => q.seat === me)) {
-      autoRabbit = h.id;
-      sendMsg({ t: 'rabbit' });
-    }
     const myTurn = !!h && h.toAct === me;
     if (myTurn && !wasMyTurn) beep();
     wasMyTurn = myTurn;
@@ -542,7 +536,6 @@ function initTable(roomId) {
     $('#awayBtn').hidden = $('#rebuyBtn').hidden = $('#standBtn').hidden = !seat;
     if (seat) $('#awayBtn').textContent = seat.sitOut ? '我回来了' : '下一手起暂离';
     $('#soundBtn').textContent = '提示音：' + (store.get('fp_sound') === 'off' ? '关' : '开');
-    $('#rabbitBtn').textContent = '自动看未发的牌：' + (store.get('fp_rabbit') === 'off' ? '关' : '开');
     $('#adminNote').textContent = S.you.owner ? '（你是房主）' : S.you.admin ? '（房主不在，你可以代管）' : '（只有房主能修改）';
     $('#adminBox').hidden = !S.you.admin;
     for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgApprove', '#cfgTwice']) $(id).disabled = !S.you.admin;
@@ -612,7 +605,6 @@ function initTable(roomId) {
     $('#dockIn').value = '';
   };
   $('#rebuyBtn').onclick = askRebuy;
-  $('#rabbitBtn').onclick = () => { store.set('fp_rabbit', store.get('fp_rabbit') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
   $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
