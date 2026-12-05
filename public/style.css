@@ -261,3 +261,5 @@ label.skip input { width: auto; margin: 0; }
 footer { min-height: 150px; }
 footer.arming .acts.four, footer.arming .quick { opacity: .55; }
 .seat.bank .clock i { background: #a78bfa; }
+/* 全下后的胜率 */
+.eq { position: absolute; top: -6px; right: -10px; z-index: 3; background: #3f8f63; color: #fff; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; box-shadow: 0 2px 4px #0008; font-variant-numeric: tabular-nums; }

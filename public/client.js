@@ -68,6 +68,44 @@ function initTable(roomId) {
     } catch {}
   }
 
+  // 简单音效：全部用浏览器现场合成，不加载任何音频文件。notes 是 [频率, 开始秒, 时长, 波形, 音量]
+  const SFX = {
+    check: [[190, 0, 0.05, 'sine', 0.25], [170, 0.11, 0.06, 'sine', 0.25]],             // 敲两下桌子
+    chip: [[1900, 0, 0.03, 'triangle', 0.12], [2500, 0.045, 0.03, 'triangle', 0.1], [2100, 0.09, 0.04, 'triangle', 0.08]], // 筹码
+    fold: [[320, 0, 0.12, 'sine', 0.08, 140]],                                         // 轻轻滑下去
+    card: [[900, 0, 0.035, 'triangle', 0.1, 300]],                                     // 发一张牌
+    win: [[523, 0, 0.12, 'sine', 0.12], [659, 0.11, 0.12, 'sine', 0.12], [784, 0.22, 0.22, 'sine', 0.12]], // 赢了
+    allin: [[220, 0, 0.18, 'sawtooth', 0.06], [330, 0.12, 0.25, 'sawtooth', 0.06]],     // 全下
+    tick: [[1000, 0, 0.04, 'square', 0.05]]                                            // 时间快到了
+  };
+  function sfx(name, at) {
+    if (store.get('fp_sound') === 'off' || !SFX[name]) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = audio.currentTime + (at || 0);
+      for (const [f, start, dur, type, vol, slideTo] of SFX[name]) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f, t0 + start);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + start + dur);
+        g.gain.setValueAtTime(vol, t0 + start);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + start + dur);
+        o.connect(g); g.connect(audio.destination);
+        o.start(t0 + start); o.stop(t0 + start + dur + 0.02);
+      }
+    } catch {}
+  }
+  // 根据新出现的牌局记录决定放什么声音
+  function sfxFor(text) {
+    if (/翻牌：/.test(text)) { sfx('card'); sfx('card', 0.12); sfx('card', 0.24); }
+    else if (/转牌：|河牌：/.test(text)) sfx('card');
+    else if (/ 赢得 /.test(text)) sfx('win');
+    else if (/^全下，/.test(text)) sfx('allin');
+    else if (/ 过牌$/.test(text)) sfx('check');
+    else if (/ (跟注|下注|加注到) \d+/.test(text) || /下(小|大)盲/.test(text)) sfx('chip');
+    else if (/ (弃牌|盖牌)$/.test(text)) sfx('fold');
+  }
+
   // 服务器更新：旧服务器冻结后，轮询到新服务器已上线就立刻断开重连过去
   let updTimer = null;
   function watchUpdate() {
@@ -195,6 +233,7 @@ function initTable(roomId) {
         cards = `<div class="cards ${p.folded ? 'folded' : ''}">${p.cards ? p.cards.map((c, j) => cardHtml(c, 's' + i + j)).join('') : cardHtml(null, 's' + i + '0') + cardHtml(null, 's' + i + '1')}</div>`;
       }
       let tag = '';
+      const eq = h && h.equity && h.equity[i] != null ? `<b class="eq">${h.equity[i]}%</b>` : '';
       if (won) tag = `<div class="tag win">+${won}${h.result.names[i] ? ' ' + h.result.names[i] : ''}</div>`;
       else if (done && p && h.result.names[i]) tag = `<div class="tag">${h.result.names[i]}</div>`;
       else if (p && p.last) tag = `<div class="tag ${p.folded ? '' : 'act'}">${esc(p.last)}</div>`;
@@ -205,7 +244,7 @@ function initTable(roomId) {
       else if (i === me && S.you.hand && !done) tag = `<div class="tag">${S.you.hand}</div>`;
       html += `<div class="seat ${turn ? 'turn' : ''} ${turn && p && p.bankOn ? 'bank' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
         ${cards}
-        ${S.button === i && h ? '<b class="dealer">D</b>' : ''}
+        ${S.button === i && h ? '<b class="dealer">D</b>' : ''}${eq}
         <div class="plate">
           <div class="name">${s.owner ? '★ ' : ''}${esc(s.name)}</div><div class="stack">${s.stack}</div>
           ${turn ? `<div class="clock"><i style="animation-duration:${h.timeLeft}ms"></i></div>` : ''}
@@ -436,7 +475,8 @@ function initTable(roomId) {
         if (S) render();
       }).catch(() => {});
     }
-    for (const e of S.log) if (e.id > lastLogId) { allLog.push(e); lastLogId = e.id; }
+    const first = lastLogId === 0; // 刚进房间时的那一批旧记录不出声
+    for (const e of S.log) if (e.id > lastLogId) { allLog.push(e); lastLogId = e.id; if (!first && e.kind === 'game') sfxFor(e.text); }
     const chats = allLog.filter(e => e.kind === 'chat');
     const key = chats.length + ':' + (chats.length ? chats[chats.length - 1].id : 0);
     if (key === dockKey) return;

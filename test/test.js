@@ -193,6 +193,33 @@ console.log('✓ 牌局中改设置下一手生效');
 }
 console.log('✓ 牌局中补码下一手生效');
 
+// 13. 全下胜率：翻牌前抽样估算、翻牌后穷举，结果合理且加起来是 100
+{
+  const t = new Table('eq');
+  t.pace = false;
+  t.sit('a', 'A', 0); t.sit('b', 'B', 5);
+  t.startHand();
+  const h = t.hand;
+  for (const seat of h.order) t.submitSeed(t.seats[seat].playerId, 'e' + seat);
+  const [x, y] = h.players;
+  x.cards = ['As', 'Ah']; y.cards = ['Ks', 'Kh'];
+  t._equity([]);
+  assert.ok(h.equity[x.seat] > 74 && h.equity[x.seat] < 90, 'AA 对 KK 翻牌前约 82%，实际 ' + h.equity[x.seat]);
+  assert.ok(Math.abs(h.equity[x.seat] + h.equity[y.seat] - 100) <= 1);
+  t._equity(['Kd', '7c', '2d']); // KK 中了三条：AA 只剩两张 A 加后门
+  assert.ok(h.equity[x.seat] < 15 && h.equity[y.seat] > 85);
+  t._equity(['Kd', '7c', '2d', '9s']); // 转牌：AA 只有 2 张 A 能赢，44 张里的 2 张
+  assert.strictEqual(h.equity[x.seat], Math.round(2 / 44 * 100));
+  t._equity(['Kd', '7c', '2d', '9s', 'Ad']);
+  assert.deepStrictEqual([h.equity[x.seat], h.equity[y.seat]], [100, 0]);
+  x.cards = ['As', 'Kd']; y.cards = ['Ah', 'Kc'];
+  t._equity(['2s', '7d', '9h', 'Jc', '3c']);
+  assert.deepStrictEqual([h.equity[x.seat], h.equity[y.seat]], [50, 50], '平分各算一半');
+  assert.strictEqual(t.view('a').hand.equity, null, '没全下发牌时不显示胜率');
+  t.destroy();
+}
+console.log('✓ 全下胜率');
+
 // 12. 延时卡：轮到自己才能用，一次启用全部剩余；没用完的退回；按手数均匀回充；时间到自动启用
 {
   const t = new Table('bank');
