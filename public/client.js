@@ -379,10 +379,16 @@ function initTable(roomId) {
       bar.innerHTML = `<div class="acts pre">
         <button data-pre="checkfold" class="${pre === 'checkfold' ? 'on' : ''}">${pre === 'checkfold' ? '☑' : '☐'} 过牌/弃牌</button>
         <button data-pre="check" class="${pre === 'check' ? 'on' : ''}">${pre === 'check' ? '☑' : '☐'} 过牌</button>
+        <button data-pre="fold" class="${pre === 'fold' ? 'on' : ''}">${pre === 'fold' ? '☑' : '☐'} 弃牌</button>
       </div><span class="dim">${who}可提前选好，轮到你时自动执行</span>`;
-      bar.onclick = e => {
+      bar.onclick = async e => {
         const b = e.target.closest('[data-pre]');
-        if (b) { buzz(); sendMsg({ t: 'pre', v: S.you.pre === b.dataset.pre ? null : b.dataset.pre }); }
+        if (!b) return;
+        const v = S.you.pre === b.dataset.pre ? null : b.dataset.pre;
+        // 只是提醒：目前没人下注时提前选弃牌，问一句，玩家仍然可以坚持弃
+        if (v === 'fold' && mp.bet >= h.currentBet && !(await ask('目前没有人下注，轮到你时可能可以免费过牌。仍要提前选弃牌吗？', '仍然弃牌'))) return;
+        buzz();
+        sendMsg({ t: 'pre', v });
       };
       return;
     }

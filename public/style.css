@@ -234,3 +234,5 @@ footer.arming .acts.main { opacity: .55; }
 .quick button i { display: block; font-style: normal; font-size: 11px; opacity: .75; font-variant-numeric: tabular-nums; }
 .quick button[data-a] { background: #2a323b; border-color: var(--line); }
 footer.arming .quick { opacity: .55; }
+.acts.pre button { flex: 1 1 0; padding: 13px 2px; white-space: nowrap; }
+@media (max-width: 640px) { .acts.pre button { font-size: 14px; } }
