@@ -117,6 +117,7 @@ function initTable(roomId) {
         const idx = h.fair.order.indexOf(me);
         if (rec.myCards && idx >= 0 && v.holes[idx].join() !== rec.myCards.join()) flag('你的底牌与重算结果不符');
         if (h.board.join() !== v.board.slice(0, h.board.length).join()) flag('公共牌与重算结果不符');
+        if (h.rabbit && h.rabbit.join() !== v.board.slice(h.board.length).join()) flag('未发的公共牌与重算结果不符');
         for (const seat in h.result.shown) {
           if (v.holes[h.fair.order.indexOf(Number(seat))].join() !== h.result.shown[seat].join()) flag('亮出的牌与重算结果不符');
         }
@@ -145,10 +146,11 @@ function initTable(roomId) {
       ? `<span class="card${cls} ${c[1] === 'h' || c[1] === 'd' ? 'red' : ''}"${st}>${c[0] === 'T' ? '10' : c[0]}<i>${SUIT[c[1]]}</i></span>`
       : `<span class="card back${cls}"${st}></span>`;
   };
-  // 9 个座位在桌边的位置（百分比），0 号位在正下方，顺时针
-  const POS = [[50, 88], [21, 81], [9, 50], [17, 21], [38, 13], [62, 13], [83, 21], [91, 50], [79, 81]];
-  const CENTER = [50, 48];
-  const toward = (p, f) => [p[0] + (CENTER[0] - p[0]) * f, p[1] + (CENTER[1] - p[1]) * f];
+  // 10 个座位在桌边的位置（百分比），0 号位在正下方，顺时针。
+  // 两侧的座位避开公共牌所在的那一行；BET 是各座位下注筹码的位置，同样避开公共牌
+  const NSEATS = 10;
+  const POS = [[50, 88], [22, 84], [10, 64], [10, 34], [24, 13], [50, 10], [76, 13], [90, 34], [90, 64], [78, 84]];
+  const BET = [[50, 71], [35, 72], [24, 67.5], [24, 40], [33, 26], [50, 27], [67, 26], [76, 40], [76, 67.5], [65, 72]];
   const PHASE = { seeding: '交换种子中…', preflop: '翻牌前', flop: '翻牌', turn: '转牌', river: '河牌', rit: '全下！是否发两次？', runout: '全下，发牌中…', done: '' };
   const hhmm = ts => new Date(ts).toTimeString().slice(0, 5);
 
@@ -161,8 +163,9 @@ function initTable(roomId) {
     // 座位：自己始终显示在正下方
     const shift = seated ? me : 0;
     let html = '';
-    for (let i = 0; i < 9; i++) {
-      const s = S.seats[i], pos = POS[(i - shift + 9) % 9];
+    for (let i = 0; i < NSEATS; i++) {
+      const k = (i - shift + NSEATS) % NSEATS;
+      const s = S.seats[i], pos = POS[k];
       const p = h && h.players.find(q => q.seat === i);
       const style = `left:${pos[0]}%;top:${pos[1]}%`;
       if (!s) {
@@ -185,6 +188,7 @@ function initTable(roomId) {
       else if (i === me && S.you.hand && !done) tag = `<div class="tag">${S.you.hand}</div>`;
       html += `<div class="seat ${turn ? 'turn' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
         ${cards}
+        ${S.button === i && h ? '<b class="dealer">D</b>' : ''}
         <div class="plate">
           <div class="name">${s.owner ? '★ ' : ''}${esc(s.name)}</div><div class="stack">${s.stack}</div>
           ${turn ? `<div class="clock"><i style="animation-duration:${h.timeLeft}ms"></i></div>` : ''}
@@ -192,12 +196,7 @@ function initTable(roomId) {
         ${tag}
       </div>`;
       if (p && p.bet > 0 && !done) {
-        const b = toward(pos, 0.36);
-        html += `<div class="chip" style="left:${b[0]}%;top:${b[1]}%">${p.bet}</div>`;
-      }
-      if (S.button === i && h) {
-        const d = toward(pos, 0.2);
-        html += `<div class="dealer" style="left:${d[0] + 9}%;top:${d[1]}%">D</div>`;
+        html += `<div class="chip" style="left:${BET[k][0]}%;top:${BET[k][1]}%">${p.bet}</div>`;
       }
     }
     $('#seats').innerHTML = html;
@@ -205,12 +204,11 @@ function initTable(roomId) {
     const b2 = h && h.board2;
     $('#board').innerHTML = !h ? '' : b2
       ? `<div class="brow"><em>第一次</em>${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}</div><div class="brow"><em>第二次</em>${b2.map((c, j) => cardHtml(c, 'c' + j)).join('')}</div>`
-      : `<div class="brow">${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}</div>`;
+      : `<div class="brow">${h.board.map((c, j) => cardHtml(c, 'b' + j)).join('')}${h.rabbit ? `<span class="rabbit">${h.rabbit.map((c, j) => cardHtml(c, 'r' + j)).join('')}</span>` : ''}</div>`;
     $('#board').classList.toggle('twice', !!b2);
     $('#awayTop').hidden = $('#standTop').hidden = !seated;
     if (seated) $('#awayTop').textContent = S.seats[me].sitOut ? '我回来了' : '暂离';
-    $('#dockLog').innerHTML = S.log.slice(-12).map(e => `<div class="${e.kind}">${esc(e.text)}</div>`).join('');
-    $('#dockLog').scrollTop = 1e6;
+    mergeLog();
     $('#pot').textContent = h && h.pot ? '底池 ' + h.pot : '';
     let msg = '';
     const nSeated = S.seats.filter(Boolean).length;
@@ -238,7 +236,7 @@ function initTable(roomId) {
     const h = S.hand, me = S.you.seat, bar = $('#bar');
     const seat = me >= 0 ? S.seats[me] : null;
     const shown = h && h.result ? Object.keys(h.result.shown).length : 0;
-    const key = JSON.stringify([me, S.running, S.you.admin, S.you.pending, S.you.pre, h && [h.id, h.phase, h.toAct, h.currentBet, shown, h.rit && Object.keys(h.rit.votes).length], seat && [seat.stack, seat.sitOut], S.seats.filter(Boolean).length]);
+    const key = JSON.stringify([me, S.running, S.you.admin, S.you.pending, S.you.pre, h && [h.id, h.phase, h.toAct, h.currentBet, shown, !!h.rabbit, h.rit && Object.keys(h.rit.votes).length], seat && [seat.stack, seat.sitOut], S.seats.filter(Boolean).length]);
     if (key === barKey) return; // 避免重绘打断正在拖动的滑杆
     barKey = key;
     const idle = !h || h.phase === 'done';
@@ -300,9 +298,22 @@ function initTable(roomId) {
         $('#raiseNum').onchange = e => setTo(e.target.value);
       };
       main();
+      // 按钮刚出现的一瞬间不响应，防止手指正好按在原来「提前操作」的位置上
+      const armAt = Date.now() + 400;
+      bar.classList.add('arming');
+      setTimeout(() => bar.classList.remove('arming'), 400);
+      let sent = false;
+      const fire = (b, msg) => { // 点下去立刻有反馈：按钮变成「已选」，其余变灰，等服务器确认
+        sent = true;
+        buzz();
+        bar.querySelectorAll('button').forEach(x => { x.disabled = true; });
+        b.classList.add('sent');
+        sendMsg(msg);
+        setTimeout(() => { if (barKey === key) { barKey = ''; if (S) renderBar(); } }, 2500); // 没收到回应就恢复
+      };
       bar.onclick = async e => {
         const b = e.target.closest('button');
-        if (!b) return;
+        if (!b || sent || Date.now() < armAt) return;
         const a = b.dataset.a;
         if (b.dataset.to) return setTo(b.dataset.to);
         if (b.dataset.step) return setTo(Number($('#raiseNum').value) + Number(b.dataset.step) * S.config.bb);
@@ -311,18 +322,18 @@ function initTable(roomId) {
         if (a === 'extend') { b.disabled = true; return sendMsg({ t: 'extend' }); }
         if (a === 'fold') {
           if (toCall === 0 && !(await ask('现在没有人下注，可以免费过牌。确定要弃牌吗？', '仍然弃牌'))) return;
-          return sendMsg({ t: 'act', a: 'fold' });
+          return fire(b, { t: 'act', a: 'fold' });
         }
         if (a === 'call') {
           if (toCall >= seat.stack && !(await ask(`跟注需要全下 ${toCall}，确定吗？`, `全下 ${toCall}`))) return;
-          return sendMsg({ t: 'act', a: 'call' });
+          return fire(b, { t: 'act', a: 'call' });
         }
-        if (a === 'check') return sendMsg({ t: 'act', a: 'check' });
+        if (a === 'check') return fire(b, { t: 'act', a: 'check' });
         if (a === 'raise') {
           const amount = Number($('#raiseNum').value);
           if (amount >= maxTo) { if (!(await ask(`确定全下 ${amount} 吗？`, `全下 ${amount}`))) return; }
           else if (amount - p.bet > seat.stack / 2 && !(await ask(`${verb}到 ${amount}，超过你剩余筹码的一半，确定吗？`, `${verb}到 ${amount}`))) return;
-          return sendMsg({ t: 'act', a: 'raise', amount });
+          return fire(b, { t: 'act', a: 'raise', amount });
         }
       };
       return;
@@ -338,7 +349,7 @@ function initTable(roomId) {
       </div><span class="dim">${who}可提前选好，轮到你时自动执行</span>`;
       bar.onclick = e => {
         const b = e.target.closest('[data-pre]');
-        if (b) sendMsg({ t: 'pre', v: S.you.pre === b.dataset.pre ? null : b.dataset.pre });
+        if (b) { buzz(); sendMsg({ t: 'pre', v: S.you.pre === b.dataset.pre ? null : b.dataset.pre }); }
       };
       return;
     }
@@ -347,6 +358,7 @@ function initTable(roomId) {
     if (seat.sitOut) btns += '<button data-m="back" class="primary">我回来了</button>';
     if (seat.stack === 0 && (idle || !inThis)) btns += '<button data-m="rebuy" class="primary">补充筹码</button>';
     if (h && h.phase === 'done' && inThis && !h.result.shown[me]) btns += '<button data-m="show">亮牌</button>';
+    if (h && h.phase === 'done' && h.board.length < 5 && !h.rabbit) btns += '<button data-m="rabbit">看未发的牌</button>';
     if (!S.running && idle && S.you.admin) btns += '<button data-m="start" class="primary">开始发牌</button>';
     const waiting = h && h.toAct >= 0 && S.seats[h.toAct] ? '等待 ' + esc(S.seats[h.toAct].name) + ' 行动' : '';
     bar.innerHTML = `<div class="acts idle">${btns || `<span class="dim">${waiting || '&nbsp;'}</span>`}</div>`;
@@ -357,6 +369,31 @@ function initTable(roomId) {
       else if (b.dataset.m === 'rebuy') askRebuy();
       else sendMsg({ t: b.dataset.m });
     };
+  }
+
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch {} }
+
+  // 完整记录：服务器每次只推最近 200 条，进房间时再拉一次全量，之后按 id 合并，聊天历史就不会被牌局记录挤掉
+  let allLog = [], lastLogId = 0, logFetched = false, dockKey = '';
+  function mergeLog() {
+    if (!logFetched) {
+      logFetched = true;
+      fetch('/api/logjson/' + roomId).then(r => r.json()).then(full => {
+        const have = new Set(full.map(e => e.id));
+        allLog = full.concat(allLog.filter(e => !have.has(e.id)));
+        logKey = dockKey = '';
+        if (S) render();
+      }).catch(() => {});
+    }
+    for (const e of S.log) if (e.id > lastLogId) { allLog.push(e); lastLogId = e.id; }
+    const chats = allLog.filter(e => e.kind === 'chat');
+    const key = chats.length + ':' + (chats.length ? chats[chats.length - 1].id : 0);
+    if (key === dockKey) return;
+    dockKey = key;
+    const d = $('#dockLog');
+    const stick = d.scrollHeight - d.scrollTop - d.clientHeight < 40;
+    d.innerHTML = chats.map(e => `<div class="chat"><time>${hhmm(e.ts)}</time> ${esc(e.text)}</div>`).join('') || '<div class="dim">聊天记录会显示在这里，可以往上翻</div>';
+    if (stick) d.scrollTop = d.scrollHeight;
   }
 
   // 二次确认弹窗：取消在左、确认在右，两个按钮分开
@@ -413,16 +450,16 @@ function initTable(roomId) {
 
   function renderLog() {
     const open = !$('#logPanel').hidden;
-    const last = S.log[S.log.length - 1];
+    const last = allLog[allLog.length - 1];
     const unread = S.log.some(e => e.kind === 'chat' && e.ts > seenChatTs);
     if (open && last) seenChatTs = last.ts;
     $('#logBtn').classList.toggle('dot', unread && !open);
-    const key = logFilter + S.log.length + (last ? last.ts : 0);
+    const key = logFilter + allLog.length + (last ? last.id : 0);
     if (!open || key === logKey) return;
     logKey = key;
     const list = $('#logList');
     const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-    list.innerHTML = S.log.filter(e => logFilter === 'all' || e.kind === logFilter).map(e =>
+    list.innerHTML = allLog.filter(e => logFilter === 'all' || e.kind === logFilter).map(e =>
       `<div class="logRow ${e.kind} ${e.text.startsWith('——') ? 'sep' : ''}"><time>${hhmm(e.ts)}</time><span>${esc(e.text)}</span></div>`).join('') || '<p class="dim">还没有记录</p>';
     if (stick) list.scrollTop = list.scrollHeight;
   }
@@ -448,6 +485,7 @@ function initTable(roomId) {
         `<div class="hp"><span>${esc(p.name)} <span class="dim">${p.stack}</span>${r.button === p.seat ? ' <b class="dmark">D</b>' : ''}</span><span>${r.cards[p.seat] ? r.cards[p.seat].map(cardHtml).join('') : '<span class="dim">未亮牌</span>'}${r.names[p.seat] ? ' ' + r.names[p.seat] : ''}</span></div>`).join('');
       return `<details><summary><b>第 ${r.handNo} 手</b> <span class="dim">${hhmm(r.ts)}</span> 底池 ${r.pot} · ${winners}</summary>
         <div class="hboard">${r.board.length ? r.board.map(cardHtml).join('') : '<span class="dim">未发公共牌</span>'}</div>
+        ${r.rabbit ? `<div class="hboard"><span class="dim">未发的牌 </span>${r.rabbit.map(cardHtml).join('')}</div>` : ''}
         ${r.board2 ? `<div class="hboard"><span class="dim">第二次 </span>${r.board2.map(cardHtml).join('')}</div>` : ''}
         ${players}
         <div class="hacts">${r.actions.map(a => `<div>${esc(a)}</div>`).join('')}</div>
@@ -533,7 +571,7 @@ function initTable(roomId) {
   $('#rebuyBtn').onclick = askRebuy;
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
-  $('#cfgSave').onclick = () => sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value });
+  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
   $('#runBtn').onclick = () => sendMsg({ t: S.running ? 'pause' : 'start' });
   $('#adminSeats').onclick = e => {
     const b = e.target.closest('button');

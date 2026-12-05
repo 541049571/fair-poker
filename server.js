@@ -60,6 +60,11 @@ const server = http.createServer((req, res) => {
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return send(res, 400, 'text/plain', 'bad request'); }
   if (req.method !== 'GET') return send(res, 405, 'text/plain', 'method not allowed');
   if (p === '/' || /^\/r\/[a-z0-9]{4,24}$/.test(p)) return send(res, 200, 'text/html', fs.readFileSync(path.join(PUB, 'index.html')));
+  if (p.startsWith('/api/logjson/')) {
+    const room = rooms.get(p.slice(13));
+    if (!room) return send(res, 404, 'text/plain', 'not found');
+    return send(res, 200, 'application/json', JSON.stringify(room.table.log));
+  }
   if (p.startsWith('/api/log/')) {
     const room = rooms.get(p.slice(9));
     if (!room) return send(res, 404, 'text/plain', 'not found');
@@ -139,6 +144,7 @@ wss.on('connection', ws => {
     else if (m.t === 'rebuy') err = t.rebuy(ws.pid, m.amount);
     else if (m.t === 'away') err = t.away(ws.pid, m.on);
     else if (m.t === 'show') err = t.show(ws.pid);
+    else if (m.t === 'rabbit') err = t.rabbit(ws.pid);
     else if (m.t === 'chat') {
       const i = t.seatOf(ws.pid);
       err = t.chat(i >= 0 ? t.seats[i].name : ws.name + '(旁观)', m.text);

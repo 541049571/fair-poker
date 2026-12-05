@@ -25,7 +25,7 @@ function run() {
   let rec;
   try {
     rec = JSON.parse(inp.value);
-    if (!Array.isArray(rec.clientSeeds) || !(rec.n >= 2 && rec.n <= 9)) throw new Error('缺少 clientSeeds 或 n');
+    if (!Array.isArray(rec.clientSeeds) || !(rec.n >= 2 && rec.n <= 10)) throw new Error('缺少 clientSeeds 或 n');
     const v = Fair.verify(rec);
     const finalSeed = Fair.combine(rec.serverSeed, rec.clientSeeds, rec.handId);
     out.innerHTML = `<div class="out">

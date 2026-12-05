@@ -63,7 +63,7 @@ header button.dot::after { content: ""; position: absolute; top: -3px; right: -3
 .tag.win { color: #06210f; background: var(--ok); font-weight: 700; font-size: 12px; }
 .chip { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; background: #000a; color: #fff; border-radius: 999px; padding: 1px 10px 1px 22px; white-space: nowrap; }
 .chip::before { content: ""; position: absolute; left: 4px; top: 50%; width: 13px; height: 13px; margin-top: -8px; border-radius: 50%; background: var(--accent); border: 2px dashed #7a5a12; }
-.dealer { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background: #fff; color: #111; font-size: 12px; font-weight: 700; box-shadow: 0 2px 4px #0008; }
+.dealer { position: absolute; right: -9px; bottom: 14px; z-index: 2; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background: #fff; color: #111; font-size: 12px; font-weight: 700; box-shadow: 0 2px 4px #0008; }
 
 .card { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 64px; background: #fbfaf5; color: #15181c; border-radius: 7px; font-weight: 700; font-size: 20px; line-height: 1; box-shadow: 0 2px 6px #0008; }
 .card i { font-style: normal; font-size: 19px; }
@@ -198,3 +198,23 @@ header button { white-space: nowrap; flex: none; }
 .dlgBtns.apart button { padding: 12px 18px; }
 #confirmMsg { margin: 4px 0; font-size: 16px; }
 footer { min-height: 132px; }
+
+/* 未发的公共牌（点开才看得到） */
+.rabbit { display: inline-flex; gap: inherit; padding-left: 6px; margin-left: 2px; border-left: 2px dashed #ffffff55; }
+.rabbit .card { opacity: .6; outline: 2px dashed #ffffff88; outline-offset: -2px; }
+#dockLog time { color: var(--dim); font-size: 10px; }
+/* 按下去要有「点上了」的感觉 */
+button { transition: transform .06s, filter .06s; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; }
+button:active:not(:disabled) { transform: scale(.94); filter: brightness(1.35); }
+button:disabled { opacity: .35; cursor: default; }
+footer button.sent:disabled { opacity: 1; outline: 3px solid #fff; outline-offset: 2px; transform: scale(.97); }
+footer button.sent::before { content: "✓ "; }
+footer.arming .acts.main { opacity: .55; }
+.acts.main button { min-height: 54px; }
+@media (max-width: 640px) {
+  .seat { width: 84px; }
+  .dealer { width: 18px; height: 18px; line-height: 18px; font-size: 10px; right: -7px; }
+  .card { width: 34px; height: 48px; font-size: 15px; } .card i { font-size: 14px; }
+  #board.twice .card { width: 32px; height: 44px; font-size: 14px; } #board.twice .card i { font-size: 13px; }
+  .brow em { width: 30px; }
+}

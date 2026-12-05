@@ -52,7 +52,7 @@ console.log('✓ 牌型比较');
 function simulate(nPlayers, hands) {
   const t = new Table('sim' + nPlayers);
   t.pace = false;
-  for (let i = 0; i < nPlayers; i++) t.sit('p' + i, 'P' + i, i * (9 / nPlayers | 0));
+  for (let i = 0; i < nPlayers; i++) t.sit('p' + i, 'P' + i, i * (10 / nPlayers | 0));
   const total = nPlayers * t.config.buyin;
   let played = 0;
   for (let k = 0; k < hands; k++) {
@@ -107,7 +107,7 @@ function simulate(nPlayers, hands) {
 }
 let n = 0;
 var twice = 0;
-for (const np of [2, 3, 6, 9]) n += simulate(np, 400);
+for (const np of [2, 3, 6, 10]) n += simulate(np, 400);
 console.log('✓ 随机对局 ' + n + ' 手（其中 ' + twice + ' 手全下发两次）：筹码守恒，全部可由公开数据重算');
 assert.ok(twice > 20);
 
@@ -128,4 +128,44 @@ assert.ok(twice > 20);
   t.destroy();
 }
 console.log('✓ 牌局进行中不泄露 serverSeed 和他人底牌');
+
+// 6. 看未发的公共牌：只能在结束后看，且就是这副牌里原本要发的那几张
+{
+  const t = new Table('rabbit');
+  t.pace = false;
+  t.sit('a', 'A', 0); t.sit('b', 'B', 5);
+  t.startHand();
+  t.submitSeed('a', 's1'); t.submitSeed('b', 's2');
+  t.rabbit('a');
+  assert.ok(!t.hand.rabbit, '牌局进行中不能看未发的牌');
+  assert.strictEqual(t.view('a').hand.rabbit, null);
+  t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  assert.strictEqual(t.hand.phase, 'done');
+  t.rabbit('nobody');
+  assert.ok(!t.hand.rabbit, '旁观者不能触发');
+  t.rabbit('b');
+  const v = Fair.verify(t.history[0]);
+  assert.deepStrictEqual(t.view('a').hand.rabbit, v.board);
+  assert.deepStrictEqual(t.history[0].rabbit, v.board);
+  t.destroy();
+}
+console.log('✓ 看未发的公共牌');
+
+// 7. 牌局中改设置：下一手才生效
+{
+  const t = new Table('cfg');
+  t.pace = false;
+  t.join('a');
+  t.sit('a', 'A', 0); t.sit('b', 'B', 5);
+  t.startHand();
+  t.submitSeed('a', 's1'); t.submitSeed('b', 's2');
+  assert.strictEqual(t.setConfig('a', { sb: 5, bb: 10, buyin: 1000, actSecs: 60 }), undefined);
+  assert.strictEqual(t.config.actSecs, 30);
+  assert.ok(t.setConfig('a', { sb: 5, bb: 10, buyin: 1000, actSecs: 5 }), '不合法的设置应当被拒绝');
+  t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  t.startHand();
+  assert.strictEqual(t.config.actSecs, 60);
+  t.destroy();
+}
+console.log('✓ 牌局中改设置下一手生效');
 console.log('全部通过');
