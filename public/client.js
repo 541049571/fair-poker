@@ -238,6 +238,7 @@ function initTable(roomId) {
       else if (done && p && h.result.names[i]) tag = `<div class="tag">${h.result.names[i]}</div>`;
       else if (p && p.last) tag = `<div class="tag ${p.folded ? '' : 'act'}">${esc(p.last)}</div>`;
       else if (s.wait) tag = '<div class="tag">等庄位转过</div>';
+      else if (s.setTo != null) tag = `<div class="tag">下手改为 ${s.setTo}</div>`;
       else if (s.addOn) tag = `<div class="tag">下手 +${s.addOn}</div>`;
       else if (s.sitOut) tag = '<div class="tag">暂离</div>';
       else if (!s.online) tag = '<div class="tag">掉线</div>';
@@ -681,7 +682,10 @@ function initTable(roomId) {
     if (b.dataset.stack) {
       const s = S.seats[b.dataset.stack];
       const v = prompt(`把 ${s.name} 的筹码改为：`, s.stack);
-      if (v !== null) sendMsg({ t: 'setStack', seat: Number(b.dataset.stack), stack: Number(v) });
+      if (v !== null) {
+        sendMsg({ t: 'setStack', seat: Number(b.dataset.stack), stack: Number(v) });
+        if (S.hand && S.hand.phase !== 'done' && S.hand.players.some(p => p.seat === Number(b.dataset.stack))) toast('已记下，这手结束后生效');
+      }
     } else if (b.dataset.kick && confirm('请这位玩家离座？')) {
       sendMsg({ t: 'kick', seat: Number(b.dataset.kick) });
     } else if (b.dataset.own && confirm('把房主转让给这位玩家？')) {

@@ -401,4 +401,28 @@ console.log('✓ 中途入座要等庄家位转过');
   t.destroy();
 }
 console.log('✓ 记账：一手进行中不变，净值合计始终为 0');
+// 15. 房主在一手进行中改筹码：先记下，这手结束后生效，记账净值不变
+{
+  const t = new Table('setstack');
+  t.pace = false;
+  t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 5, 1000);
+  t.startHand();
+  for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'S' + seat);
+  assert.strictEqual(t.setStack('b', 5, 5000), '只有房主可以修改筹码');
+  assert.ok(!t.setStack('a', 5, 5000), '牌局中改筹码应当被接受');
+  assert.strictEqual(t.view('a').seats[5].setTo, 5000);
+  assert.ok(t.seats[5].stack <= 1000, '这手没打完不能动筹码');
+  while (t.inHand()) t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  assert.strictEqual(t.seats[5].stack, 5000, '这手结束后生效');
+  assert.strictEqual(t.view('a').seats[5].setTo, null);
+  const led = t.view('a').ledger;
+  assert.strictEqual(led.reduce((x, l) => x + l.net, 0), 0, '改筹码不影响净值合计');
+  assert.ok(Math.abs(led.find(l => l.name === 'B').net) <= 10, '净值只反映这手的盲注输赢');
+  assert.ok(!t.setStack('a', 0, 300)); // 两手之间立即生效
+  assert.strictEqual(t.seats[0].stack, 300);
+  t.destroy();
+}
+console.log('✓ 牌局中房主改筹码，这手结束后生效');
 console.log('全部通过');
