@@ -283,6 +283,7 @@ wss.on('connection', ws => {
       err = t.chat(i >= 0 ? t.seats[i].name : ws.name + '(旁观)', m.text);
     }
     else if (m.t === 'setStack') err = t.setStack(ws.pid, m.seat, m.stack);
+    else if (m.t === 'adjStack') err = t.adjustStack(ws.pid, m.seat, m.delta);
     else if (m.t === 'pre') err = t.setPre(ws.pid, m.v);
     else if (m.t === 'extend') err = t.extend(ws.pid);
     else if (m.t === 'rit') err = t.voteTwice(ws.pid, !!m.yes);

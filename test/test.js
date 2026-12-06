@@ -425,4 +425,30 @@ console.log('✓ 记账：一手进行中不变，净值合计始终为 0');
   t.destroy();
 }
 console.log('✓ 牌局中房主改筹码，这手结束后生效');
+// 16. 房主按增减量改筹码：两手之间立即生效；牌局中先记下、可累加，这手结束后生效；不够减时减到 0
+{
+  const t = new Table('adj');
+  t.pace = false;
+  t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 5, 1000);
+  assert.ok(!t.adjustStack('a', 5, 500)); assert.strictEqual(t.seats[5].stack, 1500);
+  assert.ok(!t.adjustStack('a', 5, -300)); assert.strictEqual(t.seats[5].stack, 1200);
+  assert.ok(t.adjustStack('a', 5, -5000), '两手之间不够减要拒绝');
+  assert.ok(t.adjustStack('a', 5, 0)); assert.ok(t.adjustStack('a', 5, 1.5)); assert.ok(t.adjustStack('b', 5, 100));
+  t.startHand();
+  for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'J' + seat);
+  const before = t.seats[5].stack;
+  assert.ok(!t.adjustStack('a', 5, 2000)); assert.ok(!t.adjustStack('a', 5, -500));
+  assert.strictEqual(t.view('a').seats[5].adj, 1500);
+  assert.strictEqual(t.seats[5].stack, before, '这手没打完不能动筹码');
+  assert.ok(!t.adjustStack('a', 0, -99999));
+  while (t.inHand()) t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  assert.ok(Math.abs(t.seats[5].stack - (1200 + 1500)) <= 10, '这手结束后按增减量生效');
+  assert.strictEqual(t.seats[0].stack, 0, '不够减就减到 0');
+  assert.strictEqual(t.view('a').seats[5].adj, 0);
+  assert.strictEqual(t.view('a').ledger.reduce((x, l) => x + l.net, 0), 0);
+  t.destroy();
+}
+console.log('✓ 房主按增减量改筹码');
 console.log('全部通过');

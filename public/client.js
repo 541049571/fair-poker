@@ -239,6 +239,7 @@ function initTable(roomId) {
       else if (p && p.last) tag = `<div class="tag ${p.folded ? '' : 'act'}">${esc(p.last)}</div>`;
       else if (s.wait) tag = '<div class="tag">等庄位转过</div>';
       else if (s.setTo != null) tag = `<div class="tag">下手改为 ${s.setTo}</div>`;
+      else if (s.adj) tag = `<div class="tag">下手 ${s.adj > 0 ? '+' : '−'}${Math.abs(s.adj)}</div>`;
       else if (s.addOn) tag = `<div class="tag">下手 +${s.addOn}</div>`;
       else if (s.sitOut) tag = '<div class="tag">暂离</div>';
       else if (!s.online) tag = '<div class="tag">掉线</div>';
@@ -681,9 +682,11 @@ function initTable(roomId) {
     if (!b) return;
     if (b.dataset.stack) {
       const s = S.seats[b.dataset.stack];
-      const v = prompt(`把 ${s.name} 的筹码改为：`, s.stack);
-      if (v !== null) {
-        sendMsg({ t: 'setStack', seat: Number(b.dataset.stack), stack: Number(v) });
+      const v = prompt(`${s.name} 现有 ${s.stack}。要增加或减少多少筹码？\n增加填正数（如 500），减少填负数（如 -300）`, '');
+      if (v !== null && v.trim()) {
+        const d = Number(v.trim().replace(/^[+＋]/, '').replace(/^[−－]/, '-'));
+        if (!Number.isInteger(d) || !d) return toast('请输入整数，例如 500 或 -300');
+        sendMsg({ t: 'adjStack', seat: Number(b.dataset.stack), delta: d });
         if (S.hand && S.hand.phase !== 'done' && S.hand.players.some(p => p.seat === Number(b.dataset.stack))) toast('已记下，这手结束后生效');
       }
     } else if (b.dataset.kick && confirm('请这位玩家离座？')) {
