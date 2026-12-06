@@ -361,4 +361,44 @@ console.log('✓ 中途入座要等庄家位转过');
   assert.ok(mucks > 50);
   console.log('✓ 摊牌时输的人默认盖牌（300 手里盖了 ' + mucks + ' 次）');
 }
+// 14. 记账：一手进行中记账页不变、净值合计始终为 0，打完才更新；中途离座也一样
+{
+  const t = new Table('ledger');
+  t.pace = false;
+  t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 1000, approve: false });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 4, 1000); t.sit('c', 'C', 7, 1000);
+  const net = () => t.view('a').ledger.map(l => [l.name, l.net]).sort();
+  const total = () => t.view('a').ledger.reduce((x, l) => x + l.net, 0);
+  let moved = 0;
+  for (let n = 0; n < 60; n++) {
+    t.startHand();
+    for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'L' + n + seat);
+    const before = net();
+    let left = false;
+    for (let k = 0; t.inHand() && k < 200; k++) {
+      assert.deepStrictEqual(net(), before, '一手进行中记账不应该变');
+      assert.strictEqual(total(), 0);
+      const h = t.hand;
+      if (h.phase === 'rit') { for (const p of h.players) t.voteTwice(t.seats[p.seat].playerId, false); continue; }
+      if (h.toAct < 0) break;
+      const pid = t.seats[h.toAct].playerId, p = h.players.find(q => q.seat === h.toAct);
+      if (n % 7 === 3 && !left && k === 2) { left = true; t.stand(pid); continue; } // 中途离座
+      const r = (n * 31 + k * 17) % 10;
+      if (r < 2 && p.stack > h.currentBet - p.bet) t.act(pid, 'raise', Math.min(p.bet + p.stack, h.currentBet + h.minRaise));
+      else t.act(pid, h.currentBet > p.bet ? 'call' : 'check');
+    }
+    assert.ok(!t.inHand(), '这手应当打完');
+    assert.strictEqual(total(), 0, '打完后净值合计为 0');
+    if (JSON.stringify(net()) !== JSON.stringify(before)) moved++;
+    for (const [pid, name, seat] of [['a', 'A', 0], ['b', 'B', 4], ['c', 'C', 7]]) { // 离座或输光的人重新坐下 / 补码
+      if (t.seatOf(pid) < 0) t.sit(pid, name, seat, 1000);
+      else if (t.seats[t.seatOf(pid)].stack === 0) t.rebuy(pid, 1000);
+    }
+    assert.strictEqual(total(), 0);
+  }
+  assert.ok(moved > 30, '打完一手后记账应当更新');
+  t.destroy();
+}
+console.log('✓ 记账：一手进行中不变，净值合计始终为 0');
 console.log('全部通过');

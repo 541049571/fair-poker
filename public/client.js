@@ -570,7 +570,8 @@ function initTable(roomId) {
     const rows = S.ledger.slice().sort((a, b) => b.net - a.net).map(l =>
       `<tr><td>${esc(l.name)}${l.seated ? '' : ' <span class="dim">(已离座)</span>'}</td><td>${l.buyIn}</td><td>${l.buyOut}</td><td>${l.stack}</td><td class="${l.net >= 0 ? 'ok' : 'bad'}">${l.net > 0 ? '+' : ''}${l.net}</td></tr>`).join('');
     $('#ledger').innerHTML = rows
-      ? `<table><tr><th>玩家</th><th>带入</th><th>带出</th><th>筹码</th><th>净值</th></tr>${rows}</table>`
+      ? `<table><tr><th>玩家</th><th>带入</th><th>带出</th><th>筹码</th><th>净值</th></tr>${rows}</table>` +
+        `<p class="hint">${S.hand && S.hand.phase !== 'done' ? '这手还没打完，显示的是这手开始前的数，打完后更新。' : ''}净值合计：${S.ledger.reduce((a, l) => a + l.net, 0)}</p>`
       : '<p class="dim">还没有人入座</p>';
   }
 
