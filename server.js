@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Table } = require('./lib/game');
+const store = require('./lib/store');
 
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
@@ -24,6 +25,7 @@ const SOURCES = [
   ['lib/game.js', '牌局引擎：何时生成种子、何时公布、下注与结算'],
   ['lib/hand.js', '牌型大小比较'],
   ['server.js', '服务器：房间与网络连接'],
+  ['lib/store.js', '房间存档：写到数据库，重启后读回'],
   ['public/client.js', '浏览器端：提交种子、自动验证每一手牌'],
   ['public/verify.html', '独立验证工具'],
   ['test/test.js', '自动化测试']
@@ -90,12 +92,12 @@ const server = http.createServer((req, res) => {
 // ---------- 房间 ----------
 const rooms = new Map(); // id -> { table, sockets: Set<ws>, lastActive }
 
-function getRoom(id, saved) {
+function getRoom(id, saved, note) {
   let room = rooms.get(id);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) return null;
-    room = { sockets: new Set(), lastActive: Date.now() };
-    room.table = saved ? Table.restore(saved, () => broadcast(room)) : new Table(id, () => broadcast(room));
+    room = { sockets: new Set(), lastActive: Date.now(), savedLog: 0, savedState: '' };
+    room.table = saved ? Table.restore(saved, () => broadcast(room), note) : new Table(id, () => broadcast(room));
     room.table.draining = handing !== 'no';
     room.table.frozen = handing === 'frozen';
     room.table.isOnline = pid => { for (const ws of room.sockets) if (ws.pid === pid) return true; return false; };
@@ -106,6 +108,7 @@ function getRoom(id, saved) {
 
 function broadcast(room) {
   room.lastActive = Date.now();
+  markDirty(room);
   for (const ws of room.sockets) {
     if (ws.readyState === 1) ws.send(JSON.stringify(Object.assign(room.table.view(ws.pid), { boot: BOOT, frozen: room.table.frozen })));
   }
@@ -116,6 +119,61 @@ setInterval(() => { // 回收 6 小时无人的房间
     if (!room.sockets.size && Date.now() - room.lastActive > 6 * 3600e3) { room.table.destroy(); rooms.delete(id); }
   }
 }, 600e3).unref();
+
+// ---------- 存档到数据库：休眠、重启、更新都不丢 ----------
+// 牌桌一有变化就记为待存：两手之间 2 秒后写入，一手进行中最多 15 秒写一次。
+// 存的永远是「两手之间」的状态；写入时有一手没打完的话，恢复后这手作废、筹码退回这手开始前。
+function markDirty(room) {
+  if (!store.enabled || room.saveTimer || room.lost) return;
+  room.saveTimer = setTimeout(() => { room.saveTimer = null; flush(room); }, room.table.inHand() ? 15000 : 2000);
+  room.saveTimer.unref();
+}
+async function flush(room) {
+  const t = room.table;
+  if (!store.enabled || room.lost || t.frozen || room.saving) return;
+  if (!t.ledger.size && !t.log.length) return; // 没人坐过也没人说过话的空房间不存
+  room.saving = true;
+  try {
+    const own = await store.owner(t.id);
+    if (own && own !== BOOT && room.claimed) { // 新版本的服务器已经把这个房间接走了：这边停手，让大家连到新的去
+      room.lost = true;
+      t.freeze();
+      return;
+    }
+    const d = t.snapshot();
+    const lines = t.log.filter(e => e.id > room.savedLog);
+    delete d.log; delete d.logSeq; // 文字记录单独存
+    const state = JSON.stringify(d);
+    if (state === room.savedState && !lines.length && room.claimed) return;
+    await store.save(t.id, BOOT, state === room.savedState ? null : state, lines);
+    room.claimed = true;
+    room.savedState = state;
+    if (lines.length) room.savedLog = lines[lines.length - 1].id;
+  } catch (e) {
+    console.log('存档失败（' + t.id + '）：' + e.message);
+    setTimeout(() => markDirty(room), 8000).unref(); // 过一会儿再试
+  } finally { room.saving = false; }
+}
+// 有人进一个内存里没有的房间：先看数据库里有没有存档
+const loading = new Map(); // 房间号 -> 正在读存档的 Promise
+function openRoom(id) {
+  if (rooms.has(id) || !store.enabled) return Promise.resolve(getRoom(id));
+  if (!loading.has(id)) {
+    loading.set(id, (async () => {
+      let d = null;
+      try { d = await store.load(id, BOOT); } catch (e) { console.log('读存档失败（' + id + '）：' + e.message); }
+      loading.delete(id);
+      if (rooms.has(id) || !d) return getRoom(id);
+      const voided = d.voided, last = d.log.length ? d.log[d.log.length - 1].id : 0;
+      d.logSeq = last;
+      if (Date.now() - d.savedAt > 3 * 60e3) d.running = false; // 隔了很久才回来（休眠过）：不自动发牌，等房主点开始
+      const room = getRoom(id, d, voided ? `服务器重启过，第 ${d.handNo} 手作废，筹码已退回，记录都还在` : '服务器重启过，记录都还在');
+      if (room) { room.savedLog = last; room.claimed = true; room.table.resumeAfter(15000); markDirty(room); }
+      return room;
+    })());
+  }
+  return loading.get(id);
+}
 
 // ---------- 不停局更新：旧进程交出存档 ----------
 // begin：所有牌桌打完当前这手后不再开新的；take：冻结并交出全部存档。
@@ -139,7 +197,7 @@ function handoff(req, res) {
   }
   if (q.get('step') === 'take') {
     if (!idle() && q.get('force') !== '1') return send(res, 409, 'text/plain', 'busy');
-    const data = [...rooms.values()].map(r => r.table.snapshot());
+    const data = [...rooms.values()].map(r => Object.assign(r.table.snapshot(), { savedLog: r.savedLog }));
     handing = 'frozen';
     for (const r of rooms.values()) r.table.freeze();
     handBack(4 * 60e3);
@@ -168,7 +226,13 @@ async function takeOver() {
     if (r.status === 409) r = await call('step=take&force=1', 20000); // 刚好又开了一手
     if (!r.ok) return console.log('接手失败（' + r.status + '），全新启动');
     const data = await r.json();
-    for (const d of data.rooms) { const room = getRoom(d.id, d); if (room) room.table.resumeAfter(10000); }
+    for (const d of data.rooms) {
+      const room = getRoom(d.id, d);
+      if (!room) continue;
+      room.savedLog = d.savedLog || 0; // 旧进程已经存过的文字记录不再重复写
+      room.table.resumeAfter(10000);
+      markDirty(room);
+    }
     console.log('已接手 ' + data.rooms.length + ' 个房间');
   } catch (e) { console.log('没有可接手的旧进程（' + e.message + '），全新启动'); }
 }
@@ -177,7 +241,7 @@ const cleanName = n => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().sl
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', ws => {
-  let room = null;
+  let room = null, joining = false;
   let windowStart = 0, inWindow = 0;
   ws.on('message', raw => {
     // 频率限制：每个连接每秒最多处理 20 条消息，超出的直接丢弃
@@ -189,15 +253,19 @@ wss.on('connection', ws => {
     if (!m || typeof m !== 'object') return;
     let err;
     if (m.t === 'join') {
-      if (room || !ROOM_RE.test(m.room) || !TOKEN_RE.test(m.token)) return;
-      room = getRoom(m.room);
-      if (!room) return ws.send(JSON.stringify({ t: 'error', msg: '服务器房间已满' }));
-      // 令牌只存在玩家自己的浏览器里；对外只用它的哈希当身份
-      ws.pid = crypto.createHash('sha256').update(m.token).digest('hex').slice(0, 16);
-      ws.name = cleanName(m.name);
-      room.sockets.add(ws);
-      room.table.join(ws.pid);
-      return broadcast(room);
+      if (room || joining || !ROOM_RE.test(m.room) || !TOKEN_RE.test(m.token)) return;
+      joining = true;
+      return openRoom(m.room).then(r => { // 内存里没有这个房间时会先去读存档
+        if (ws.readyState !== 1) return;
+        if (!r) return ws.send(JSON.stringify({ t: 'error', msg: '服务器房间已满' }));
+        room = r;
+        // 令牌只存在玩家自己的浏览器里；对外只用它的哈希当身份
+        ws.pid = crypto.createHash('sha256').update(m.token).digest('hex').slice(0, 16);
+        ws.name = cleanName(m.name);
+        room.sockets.add(ws);
+        room.table.join(ws.pid);
+        broadcast(room);
+      });
     }
     if (!room) return;
     const t = room.table;
@@ -231,5 +299,9 @@ wss.on('connection', ws => {
   ws.on('error', () => {});
 });
 
-process.on('SIGTERM', () => process.exit(0));
+// 被要求退出（休眠、更新）时把还没写的存档写完再走
+process.on('SIGTERM', () => {
+  setTimeout(() => process.exit(0), 6000).unref();
+  Promise.all([...rooms.values()].map(r => flush(r))).then(() => process.exit(0));
+});
 takeOver().then(() => server.listen(PORT, () => console.log('fair-poker 已启动: http://localhost:' + PORT)));
