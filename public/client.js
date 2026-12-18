@@ -127,7 +127,10 @@ function initTable(roomId) {
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.t === 'error') return toast(m.msg);
-      if (m.t === 'state') { S = m; fairStep(); render(); watchUpdate(); }
+      if (m.t === 'state') {
+        if (!m.history) m.history = S ? S.history : []; // 历史没变时服务器不重发，沿用上一份
+        S = m; fairStep(); render(); watchUpdate();
+      }
     };
     ws.onclose = () => { clearInterval(updTimer); updTimer = null; $('#msg').textContent = '连接断开，正在重连…'; setTimeout(connect, 1500); };
   }
@@ -465,7 +468,7 @@ function initTable(roomId) {
 
   function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch {} }
 
-  // 完整记录：服务器每次只推最近 200 条，进房间时再拉一次全量，之后按 id 合并，聊天历史就不会被牌局记录挤掉
+  // 完整记录：服务器连上时推最近 200 条，之后只推新增的；进房间时再拉一次全量，按 id 合并，聊天历史就不会被牌局记录挤掉
   let allLog = [], lastLogId = 0, logFetched = false, dockKey = '';
   function mergeLog() {
     if (!logFetched) {
@@ -554,7 +557,7 @@ function initTable(roomId) {
   function renderLog() {
     const open = !$('#logPanel').hidden;
     const last = allLog[allLog.length - 1];
-    const unread = S.log.some(e => e.kind === 'chat' && e.ts > seenChatTs);
+    const unread = allLog.some(e => e.kind === 'chat' && e.ts > seenChatTs);
     if (open && last) seenChatTs = last.ts;
     $('#logBtn').classList.toggle('dot', unread && !open);
     const key = logFilter + allLog.length + (last ? last.id : 0);

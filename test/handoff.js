@@ -30,6 +30,9 @@ function player(port, token, name) {
   ws.on('message', raw => {
     const s = JSON.parse(raw);
     if (s.t === 'error') return pl.errors.push(s.msg);
+    // 服务器只在历史变了才重发，文字记录只发新增的，这里和浏览器一样合并
+    if (!s.history) s.history = pl.state ? pl.state.history : [];
+    s.log = (pl.state ? pl.state.log : []).concat(s.log);
     pl.state = s;
     const h = s.hand, me = s.you.seat;
     if (!h || me < 0 || s.frozen) return;

@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const { Table } = require('./lib/game');
 const store = require('./lib/store');
@@ -34,7 +35,13 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const STATIC = new Set(fs.readdirSync(PUB));
 
 function send(res, code, type, body) {
-  res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache' });
+  const h = { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
+  // 省流量：浏览器支持就压缩后再发（文本能压到原来的三分之一左右）
+  if (Buffer.byteLength(body) > 1024 && /\bgzip\b/.test(String(res.req.headers['accept-encoding'] || ''))) {
+    body = zlib.gzipSync(body);
+    h['Content-Encoding'] = 'gzip';
+  }
+  res.writeHead(code, h);
   res.end(body);
 }
 
@@ -110,8 +117,19 @@ function broadcast(room) {
   room.lastActive = Date.now();
   markDirty(room);
   for (const ws of room.sockets) {
-    if (ws.readyState === 1) ws.send(JSON.stringify(Object.assign(room.table.view(ws.pid), { boot: BOOT, frozen: room.table.frozen })));
+    if (ws.readyState === 1) ws.send(JSON.stringify(slim(ws, Object.assign(room.table.view(ws.pid), { boot: BOOT, frozen: room.table.frozen }))));
   }
+}
+
+// 省流量：文字记录和历史牌局占了一条消息的绝大部分，却很少变化。
+// 每个连接只在第一次收到全部，之后记录只发新增的几条，历史没变就不带。浏览器端按同样的约定合并。
+function slim(ws, v) {
+  const sent = ws.logSent || 0;
+  if (v.log.length) ws.logSent = Math.max(sent, v.log[v.log.length - 1].id);
+  v.log = v.log.filter(e => e.id > sent);
+  const hist = JSON.stringify(v.history);
+  if (hist === ws.histSent) delete v.history; else ws.histSent = hist;
+  return v;
 }
 
 setInterval(() => { // 回收 6 小时无人的房间
@@ -239,7 +257,11 @@ async function takeOver() {
 
 const cleanName = n => String(n || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 16) || '玩家';
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const wss = new WebSocketServer({
+  server, path: '/ws', maxPayload: 4096,
+  // 超过 1 KB 的消息压缩后再发；每条消息单独压缩，不为每个连接常驻压缩用的内存
+  perMessageDeflate: { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true }
+});
 wss.on('connection', ws => {
   let room = null, joining = false;
   let windowStart = 0, inWindow = 0;
