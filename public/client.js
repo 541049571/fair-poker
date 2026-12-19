@@ -223,7 +223,7 @@ function initTable(roomId) {
       const k = (i - shift + NSEATS) % NSEATS;
       const s = S.seats[i], pos = POS[k];
       const p = h && h.players.find(q => q.seat === i);
-      const style = `left:${pos[0]}%;top:${pos[1]}%`;
+      const style = `--x:${pos[0]}%;--y:${pos[1]}%`; // 实际位置在样式表里算：窄屏、矮屏时不让座位超出牌桌区域
       if (!s) {
         html += `<div class="seat empty" style="${style}">${seated ? '' : `<button data-sit="${i}">坐下</button>`}</div>`;
         continue;
@@ -247,8 +247,19 @@ function initTable(roomId) {
       else if (s.sitOut) tag = '<div class="tag">暂离</div>';
       else if (!s.online) tag = '<div class="tag">掉线</div>';
       else if (i === me && S.you.hand && !done) tag = `<div class="tag">${S.you.hand}</div>`;
-      html += `<div class="seat ${turn ? 'turn' : ''} ${turn && p && p.bankOn ? 'bank' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
-        ${cards}
+      // 鱿鱼结算：输家头上跳出扣掉的数并抖一下，其他人跳出加的数；第一次出现时播动画，之后保持显示到下一手
+      let sq = '', sqLose = false;
+      const sr = done && h.result.squid;
+      if (sr && sr.each > 0 && (sr.loser === i || sr.to.includes(i))) {
+        sqLose = sr.loser === i;
+        const first = !seen.has('sq' + i);
+        seen.add('sq' + i);
+        sq = `<b class="sqFx ${sqLose ? 'lose' : 'gain'}${first ? ' pop' : ''}">🦑 ${sqLose ? '−' + sr.each * sr.to.length : '+' + sr.each}</b>`;
+        if (first && sqLose && i === me) buzz();
+        sqLose = sqLose && first;
+      }
+      html += `<div class="seat ${sqLose ? 'sqShake ' : ''}${turn ? 'turn' : ''} ${turn && p && p.bankOn ? 'bank' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
+        ${sq}${cards}
         ${S.button === i && h ? '<b class="dealer">D</b>' : ''}${eq}${s.squid ? '<b class="squid" title="已有鱿鱼">🦑</b>' : ''}
         <div class="plate">
           <div class="name">${s.owner ? '★ ' : ''}${esc(s.name)}</div><div class="stack">${s.stack}</div>
@@ -680,6 +691,15 @@ function initTable(roomId) {
     $('#dockIn').value = '';
   };
   $('#rebuyBtn').onclick = askRebuy;
+  // 折叠屏识别：屏幕短边 ÷ 长边在 0.6～0.72 之间、短边小于 600 的手机（普通手机 ≤ 0.57，iPad 短边 ≥ 744）。
+  // 地址后面加 ?duo=1 / ?duo=0 可以手动打开 / 关闭，方便排查
+  {
+    const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+    const q = new URLSearchParams(location.search).get('duo');
+    if (q === '1' || q === '0') store.set('fp_duo', q);
+    const forced = store.get('fp_duo');
+    document.documentElement.classList.toggle('duo', forced === '1' || (forced !== '0' && a / b > 0.6 && a / b < 0.72 && a < 600));
+  }
   const applyFour = () => document.body.classList.toggle('four', store.get('fp_four') === 'on');
   applyFour();
   $('#colorBtn').onclick = () => { store.set('fp_four', store.get('fp_four') === 'on' ? 'off' : 'on'); applyFour(); renderMenu(); };

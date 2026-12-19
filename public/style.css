@@ -274,3 +274,34 @@ body.four .card.sc { color: #17853a; }
 #squidInfo { font-size: 12px; color: #fff; background: #0006; border-radius: 999px; padding: 1px 10px; }
 #squidInfo:empty { display: none; }
 .squid { position: absolute; left: -9px; bottom: 14px; z-index: 2; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: #fff; font-size: 14px; box-shadow: 0 2px 4px #0008; }
+/* 座位位置由 --x / --y 给出（和原来直接写 left / top 一样） */
+.seat { left: var(--x); top: var(--y); }
+/* 折叠屏（iPhone Duo 这类屏幕接近方形的手机）专用适配：html.duo 由 client.js 按屏幕比例加上，其他手机不受影响 */
+/* 牌桌页固定占满可见区域：浏览器工具栏伸缩时页面不会被顶出去、也不能上下滚动 */
+html.duo #app { position: fixed; top: 0; left: 0; right: 0; height: 100%; height: 100dvh; }
+/* 顶部按钮避开状态栏，并且永远盖在座位上面（否则顶上的座位和牌会挡住按钮） */
+html.duo header { position: relative; z-index: 6; padding: calc(8px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)); flex-wrap: nowrap; }
+html.duo header button { white-space: nowrap; flex: none; }
+/* 座位不超出左右边缘，顶上一排不顶进按钮栏 */
+html.duo .seat { --hw: 60px; left: clamp(var(--hw), var(--x), calc(100% - var(--hw))); top: max(var(--y), 46px); }
+@media (max-width: 640px) { html.duo .seat { --hw: 44px; } }
+@media (max-width: 380px) {
+  html.duo header { gap: 4px; }
+  html.duo header button { padding: 5px 6px; font-size: 12px; }
+}
+/* 屏幕矮：压缩牌桌、聊天栏和操作栏的最小高度，保证都放得下 */
+@media (max-height: 700px) {
+  html.duo #table { min-height: 250px; }
+  html.duo #dockLog { height: 54px; }
+  html.duo footer { min-height: 118px; }
+  html.duo #board { min-height: 0; }
+}
+/* 鱿鱼结算效果 */
+.sqFx { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); z-index: 4; white-space: nowrap; font-size: 15px; font-weight: 800; padding: 1px 9px; border-radius: 999px; box-shadow: 0 2px 8px #000a; pointer-events: none; }
+.sqFx.lose { background: #c62828; color: #fff; }
+.sqFx.gain { background: #1f9d55; color: #fff; }
+.sqFx.pop { animation: sqPop .9s cubic-bezier(.2, 1.4, .4, 1) both; }
+.sqFx.gain.pop { animation-delay: .35s; }
+@keyframes sqPop { 0% { opacity: 0; transform: translate(-50%, 26px) scale(.4); } 45% { opacity: 1; transform: translate(-50%, -8px) scale(1.5); } 100% { transform: translate(-50%, 0) scale(1); } }
+.seat.sqShake .plate { animation: sqShake .6s both; border-color: var(--bad); box-shadow: 0 0 18px #ff6b6b99; }
+@keyframes sqShake { 10%, 50%, 90% { transform: translateX(-5px); } 30%, 70% { transform: translateX(5px); } }
