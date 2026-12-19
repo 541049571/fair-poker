@@ -199,7 +199,7 @@ function initTable(roomId) {
       if (!seen.has(k)) { seen.add(k); cls = ' deal'; st = ` style="animation-delay:${dealN++ * 120}ms"`; }
     }
     return c
-      ? `<span class="card${cls} ${c[1] === 'h' || c[1] === 'd' ? 'red' : ''}"${st}>${c[0] === 'T' ? '10' : c[0]}<i>${SUIT[c[1]]}</i></span>`
+      ? `<span class="card${cls} s${c[1]} ${c[1] === 'h' || c[1] === 'd' ? 'red' : ''}"${st}>${c[0] === 'T' ? '10' : c[0]}<i>${SUIT[c[1]]}</i></span>`
       : `<span class="card back${cls}"${st}></span>`;
   };
   // 10 个座位在桌边的位置（百分比），0 号位在正下方，顺时针。
@@ -249,7 +249,7 @@ function initTable(roomId) {
       else if (i === me && S.you.hand && !done) tag = `<div class="tag">${S.you.hand}</div>`;
       html += `<div class="seat ${turn ? 'turn' : ''} ${turn && p && p.bankOn ? 'bank' : ''} ${i === me ? 'me' : ''} ${won ? 'winner' : ''} ${p && p.folded ? 'out' : ''}" style="${style}">
         ${cards}
-        ${S.button === i && h ? '<b class="dealer">D</b>' : ''}${eq}
+        ${S.button === i && h ? '<b class="dealer">D</b>' : ''}${eq}${s.squid ? '<b class="squid" title="已有鱿鱼">🦑</b>' : ''}
         <div class="plate">
           <div class="name">${s.owner ? '★ ' : ''}${esc(s.name)}</div><div class="stack">${s.stack}</div>
           ${turn ? `<div class="clock"><i style="animation-duration:${h.timeLeft}ms"></i></div>` : ''}
@@ -272,6 +272,7 @@ function initTable(roomId) {
     mergeLog();
     // 底池只算前几轮已经收进去的；本轮各人面前的下注单独显示在座位旁，这里另给一个合计
     const inRound = h && h.phase !== 'done' ? h.players.reduce((x, p) => x + p.bet, 0) : 0;
+    $('#squidInfo').textContent = S.squid ? `🦑 鱿鱼 ${S.squid.total ? `${S.squid.given}/${S.squid.total}` : '新一轮'} · 每个 ${S.squid.amt}` : '';
     $('#pot').innerHTML = h && h.pot ? `底池 ${h.pot - inRound}${inRound ? `<small>加本轮下注共 ${h.pot}</small>` : ''}` : '';
     let msg = '';
     const nSeated = S.seats.filter(Boolean).length;
@@ -331,13 +332,13 @@ function initTable(roomId) {
       const minTo = Math.min(h.currentBet + h.minRaise, maxTo);
       const canRaise = maxTo > h.currentBet;
       const verb = h.currentBet ? '加注' : '下注';
-      const potTo = f => Math.max(minTo, Math.min(maxTo, Math.round(h.currentBet + (h.pot + toCall) * f)));
+      // 底池比例：总底池（之前几轮 + 本轮所有人已经下的注）直接乘比例，不够最小加注额时取最小加注
+      const potTo = f => Math.max(minTo, Math.min(maxTo, Math.round(h.pot * f)));
       const setTo = v => {
         v = Math.max(minTo, Math.min(maxTo, Math.round(Number(v) || minTo)));
         $('#raiseRange').value = v; $('#raiseNum').value = v;
         $('#raiseVal').textContent = v + (v >= maxTo ? '（全下）' : '');
-        const base = h.pot + toCall; // 跟注之后的底池
-        $('#raisePct').textContent = base > 0 ? `${h.currentBet ? '加注额' : '下注'}相当于 ${Math.round((v - h.currentBet) / base * 100)}% 底池` : '';
+        $('#raisePct').textContent = h.pot > 0 ? `${verb}到 ${v}，相当于 ${Math.round(v / h.pot * 100)}% 底池` : '';
       };
       // 第一层：三个主按钮，彼此分开；这一层没有任何能直接全下的按钮
       // 常用加注额直接放在第一层：点一下只是带着这个数进入金额面板，还要再点「确认」才会下注
@@ -607,13 +608,15 @@ function initTable(roomId) {
     $('#awayBtn').hidden = $('#rebuyBtn').hidden = $('#standBtn').hidden = !seat;
     if (seat) $('#awayBtn').textContent = seat.sitOut ? '我回来了' : '下一手起暂离';
     $('#soundBtn').textContent = '提示音：' + (store.get('fp_sound') === 'off' ? '关' : '开');
+    $('#colorBtn').textContent = '四色牌：' + (store.get('fp_four') === 'on' ? '开' : '关');
     $('#adminNote').textContent = S.you.owner ? '（你是房主）' : S.you.admin ? '（房主不在，你可以代管）' : '（只有房主能修改）';
     $('#adminBox').hidden = !S.you.admin;
-    for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgBank', '#cfgBankHands', '#cfgApprove', '#cfgTwice']) $(id).disabled = !S.you.admin;
+    for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgBank', '#cfgBankHands', '#cfgApprove', '#cfgTwice', '#cfgSquid', '#cfgSquidAmt']) $(id).disabled = !S.you.admin;
     if (!$('#menuPanel').dataset.filled) {
       $('#menuPanel').dataset.filled = '1';
       $('#cfgSb').value = S.config.sb; $('#cfgBb').value = S.config.bb; $('#cfgBuyin').value = S.config.buyin;
       $('#cfgSecs').value = S.config.actSecs; $('#cfgBank').value = S.config.timeBank; $('#cfgBankHands').value = S.config.bankHands; $('#cfgApprove').checked = S.config.approve; $('#cfgTwice').value = S.config.runTwice;
+      $('#cfgSquid').checked = !!S.config.squid; $('#cfgSquidAmt').value = S.config.squidAmt || 5;
     }
     $('#runBtn').textContent = S.running ? '这手结束后暂停' : '开始发牌';
     $('#adminSeats').innerHTML = S.seats.filter(Boolean).map(s =>
@@ -624,6 +627,7 @@ function initTable(roomId) {
   $('#seats').onclick = e => {
     const b = e.target.closest('[data-sit]');
     if (!b) return;
+    if (S.squid && S.squid.given > 0 && !confirm(`鱿鱼游戏进行中：这一轮已发 ${S.squid.given}/${S.squid.total} 个，每个 ${S.squid.amt}。\n现在入座会从你发到牌的那一手起加入这一轮（鱿鱼总数加 1）。如果最后只剩你没有鱿鱼，要赔给每个有鱿鱼的人 ${S.squid.amt}。\n\n仍然入座？`)) return;
     sitSeat = Number(b.dataset.sit);
     $('#sitName').value = store.get('fp_name') || '';
     const a = $('#sitAmount');
@@ -676,9 +680,12 @@ function initTable(roomId) {
     $('#dockIn').value = '';
   };
   $('#rebuyBtn').onclick = askRebuy;
+  const applyFour = () => document.body.classList.toggle('four', store.get('fp_four') === 'on');
+  applyFour();
+  $('#colorBtn').onclick = () => { store.set('fp_four', store.get('fp_four') === 'on' ? 'off' : 'on'); applyFour(); renderMenu(); };
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
-  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), bankHands: Number($('#cfgBankHands').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
+  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), bankHands: Number($('#cfgBankHands').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value, squid: $('#cfgSquid').checked, squidAmt: Number($('#cfgSquidAmt').value) }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
   $('#runBtn').onclick = () => sendMsg({ t: S.running ? 'pause' : 'start' });
   $('#adminSeats').onclick = e => {
     const b = e.target.closest('button');

@@ -451,4 +451,56 @@ console.log('✓ 牌局中房主改筹码，这手结束后生效');
   t.destroy();
 }
 console.log('✓ 房主按增减量改筹码');
+// 17. 有限鱿鱼：每人最多 1 个，只剩一个人没有时赔给其他每人，然后重新开始；筹码守恒
+{
+  const t = new Table('squid');
+  t.pace = false;
+  t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false, squid: true, squidAmt: 7 });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 3, 1000); t.sit('c', 'C', 6, 1000);
+  const foldHand = () => {
+    t.startHand();
+    for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'Q' + seat);
+    while (t.inHand()) t.act(t.seats[t.hand.toAct].playerId, 'fold');
+    return Number(Object.keys(t.hand.result.won)[0]);
+  };
+  const sum = () => t.seats.filter(Boolean).reduce((x, q) => x + q.stack, 0);
+  const w1 = foldHand();
+  assert.deepStrictEqual(t.view('a').squid, { given: 1, total: 2, amt: 7 });
+  assert.ok(t.view('a').seats[w1].squid);
+  const before = t.seats.map(q => q && q.stack);
+  // 第二手：同一个人不会再拿；大盲位轮转，赢家换人，发完后结算
+  t.startHand();
+  for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'R' + seat);
+  const start = {}; t.hand.start.forEach(st => { start[st.seat] = st.stack; });
+  while (t.inHand()) t.act(t.seats[t.hand.toAct].playerId, 'fold');
+  const w2 = Number(Object.keys(t.hand.result.won)[0]);
+  assert.notStrictEqual(w1, w2);
+  const loser = [0, 3, 6].find(i => i !== w1 && i !== w2);
+  assert.ok(t.log.some(e => e.text.includes('鱿鱼发完') && e.text.includes(t.seats[loser].name)), '应当结算');
+  assert.deepStrictEqual(t.view('a').squid, { given: 0, total: 0, amt: 7 }, '结算后重新开始');
+  assert.strictEqual(sum(), 3000);
+  assert.strictEqual(t.view('a').ledger.reduce((x, l) => x + l.net, 0), 0);
+  // 输家这手是小盲或庄：弃牌损失 ≤ 5，再加赔 2×7
+  const lost = start[loser] - t.seats[loser].stack;
+  assert.ok(lost === 14 || lost === 19, '输家赔 2 个鱿鱼：' + lost);
+  // 存档 / 恢复带着鱿鱼进度
+  foldHand();
+  const r = Table.restore(JSON.parse(JSON.stringify(t.snapshot())));
+  assert.strictEqual(r.view('a').squid.given, 1);
+  // 关掉后清空
+  r.setConfig('a', { sb: 5, bb: 10, buyin: 100000, squid: false });
+  assert.strictEqual(r.view('a').squid, null);
+  assert.ok(!r.view('a').seats.some(q => q && q.squid));
+  // 筹码不够赔：有多少赔多少
+  const u = new Table('squid2'); u.pace = false; u.join('a');
+  u.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false, squid: true, squidAmt: 5000 });
+  u.sit('a', 'A', 0, 1000); u.sit('b', 'B', 5, 1000);
+  u.startHand();
+  for (const seat of u.hand.order) u.submitSeed(u.seats[seat].playerId, 'S' + seat);
+  while (u.inHand()) u.act(u.seats[u.hand.toAct].playerId, 'fold');
+  assert.deepStrictEqual(u.seats.filter(Boolean).map(q => q.stack).sort((x, y) => x - y), [0, 2000]);
+  t.destroy(); r.destroy(); u.destroy();
+}
+console.log('✓ 有限鱿鱼');
 console.log('全部通过');

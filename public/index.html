@@ -34,6 +34,7 @@
 
   <div id="table">
     <div id="felt">
+      <div id="squidInfo"></div>
       <div id="pot"></div>
       <div id="board"></div>
       <div id="msg"></div>
@@ -102,6 +103,7 @@
     <button id="awayBtn">下一手起暂离</button>
     <button id="rebuyBtn">补充筹码</button>
     <button id="soundBtn">提示音：开</button>
+    <button id="colorBtn">四色牌：关</button>
     <button id="standBtn" class="danger">离开座位</button>
     <h3>牌桌 <span id="adminNote" class="dim"></span></h3>
     <div class="row3">
@@ -116,6 +118,11 @@
       <label class="check"><input id="cfgApprove" type="checkbox"> 入座需房主批准</label>
     </div>
     <label>全下发两次<select id="cfgTwice"><option value="no">关闭</option><option value="ask">询问玩家（全部同意才发两次）</option><option value="always">总是发两次</option></select></label>
+    <div class="row3">
+      <label class="check"><input id="cfgSquid" type="checkbox"> 鱿鱼游戏（有限）</label>
+      <label>每个鱿鱼的筹码数<input id="cfgSquidAmt" type="number" min="1"></label>
+    </div>
+    <p class="hint">鱿鱼总数 = 人数 − 1，每人最多 1 个，赢一手拿 1 个；只剩一个人没有时，他赔给其他每人这个数，然后重新开始。</p>
     <div id="adminBox">
       <button id="cfgSave">保存牌桌设置</button>
       <button id="runBtn">开始发牌</button>
