@@ -470,11 +470,10 @@ function initTable(roomId) {
     if (seat.stack === 0 && (idle || !inThis)) btns += '<button data-m="rebuy" class="primary">补充筹码</button>';
     if (h && h.phase === 'done' && inThis) { // 亮牌：两张都亮，或者只亮其中一张（亮过的不再出现）
       const mp = h.players.find(q => q.seat === me), sh = h.result.shown[me] || [null, null];
-      const face = c => (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]];
+      // 和 Poker Now 一样：底部摆出自己的两张手牌，点哪张就把哪张亮给所有人；亮过的描金边、不能再点
       if (mp && mp.cards && mp.cards.length === 2) {
-        if (!sh[0] && !sh[1]) btns += '<button data-m="show">亮两张</button>';
-        mp.cards.forEach((c, j) => { if (!sh[j]) btns += `<button data-m="show" data-i="${j}">只亮 ${face(c)}</button>`; });
-        if (sh[0] && sh[1]) btns += '<span class="dim">已亮牌，所有人都能看到</span>';
+        btns += `<div class="showRow"><span class="dim">${sh[0] && sh[1] ? '两张都已亮出' : '点牌亮给大家'}</span>${mp.cards.map((c, j) =>
+          `<button class="showBtn${sh[j] ? ' on' : ''}" data-m="show" data-i="${j}" ${sh[j] ? 'disabled' : ''}>${cardHtml(c)}<em>${sh[j] ? '已亮' : '点击亮牌'}</em></button>`).join('')}</div>`;
       }
     }
     if (h && h.phase === 'done' && h.board.length < 5 && !h.rabbit) btns += '<button data-m="rabbit">看未发的牌</button>';
@@ -486,7 +485,7 @@ function initTable(roomId) {
       if (!b || !b.dataset.m) return;
       if (b.dataset.m === 'back') sendMsg({ t: 'away', on: false });
       else if (b.dataset.m === 'rebuy') askRebuy();
-      else if (b.dataset.m === 'show') { buzz(); sendMsg(b.dataset.i ? { t: 'show', i: Number(b.dataset.i) } : { t: 'show' }); toast(b.dataset.i ? '已亮出一张，所有人都能看到' : '已亮牌，所有人都能看到'); }
+      else if (b.dataset.m === 'show') { buzz(); sendMsg(b.dataset.i ? { t: 'show', i: Number(b.dataset.i) } : { t: 'show' }); }
       else sendMsg({ t: b.dataset.m });
     };
   }

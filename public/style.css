@@ -308,3 +308,14 @@ html.duo .seat { --hw: 60px; left: clamp(var(--hw), var(--x), calc(100% - var(--
 /* 自己已经亮给别人的牌 */
 .card.shownCard { position: relative; outline: 3px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 14px #e9b949cc; transform: translateY(-6px); transition: transform .2s; }
 .card.shownCard::after { content: "已亮"; position: absolute; left: 50%; top: -9px; transform: translateX(-50%); font-size: 10px; font-weight: 700; line-height: 14px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #1b1503; white-space: nowrap; }
+/* 一手结束后底部的手牌：点哪张亮哪张 */
+.showRow { display: flex; align-items: center; gap: 10px; }
+.showBtn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px 2px; background: none; border: 2px dashed #ffffff44; border-radius: 10px; }
+.showBtn em { font-style: normal; font-size: 10px; color: var(--dim); }
+.acts.idle .showBtn { flex: none; }
+.showBtn .card i { font-size: 16px; }
+.showBtn .card { width: 40px; height: 56px; font-size: 17px; }
+.showBtn.on { border: 2px solid var(--accent); background: #e9b94922; opacity: 1; }
+.showBtn.on:disabled { opacity: 1; }
+.showBtn.on em { color: var(--accent); font-weight: 700; }
+.acts.idle { flex-wrap: wrap; justify-content: center; }
