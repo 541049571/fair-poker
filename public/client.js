@@ -205,7 +205,9 @@ function initTable(roomId) {
   };
   // 10 个座位在桌边的位置（百分比），0 号位在正下方，顺时针。
   // 两侧的座位避开公共牌所在的那一行；BET 是各座位下注筹码的位置，同样避开公共牌
-  const NSEATS = 10;
+  // 11 人桌的座位和下注位置：人数上限设为 11、或 11 号位有人时才用，否则还是 10 人桌的布局
+  const POS11 = [[50, 88], [25, 86], [12, 67], [12, 42], [16, 20], [36, 10], [64, 10], [84, 20], [88, 42], [88, 67], [75, 86]];
+  const BET11 = [[50, 71], [36, 73], [24, 65], [22, 40], [27, 29], [39, 26], [61, 26], [73, 29], [78, 40], [76, 65], [64, 73]];
   const POS = [[50, 88], [22, 84], [10, 64], [10, 34], [24, 13], [50, 10], [76, 13], [90, 34], [90, 64], [78, 84]];
   const BET = [[50, 71], [35, 72], [24, 67.5], [24, 40], [33, 26], [50, 27], [67, 26], [76, 40], [76, 67.5], [65, 72]];
   const PHASE = { seeding: '交换种子中…', preflop: '翻牌前', flop: '翻牌', turn: '转牌', river: '河牌', rit: '全下！是否发两次？', runout: '全下，发牌中…', done: '' };
@@ -220,13 +222,16 @@ function initTable(roomId) {
     // 座位：自己始终显示在正下方
     const shift = seated ? me : 0;
     let html = '';
+    const NSEATS = S.config.maxSeats > 10 || S.seats[10] ? 11 : 10;
+    const POSN = NSEATS === 11 ? POS11 : POS, BETN = NSEATS === 11 ? BET11 : BET;
+    const full = S.seats.filter(Boolean).length >= (S.config.maxSeats || 10); // 人满了就不再显示「坐下」
     for (let i = 0; i < NSEATS; i++) {
       const k = (i - shift + NSEATS) % NSEATS;
-      const s = S.seats[i], pos = POS[k];
+      const s = S.seats[i], pos = POSN[k];
       const p = h && h.players.find(q => q.seat === i);
       const style = `--x:${pos[0]}%;--y:${pos[1]}%`; // 实际位置在样式表里算：窄屏、矮屏时不让座位超出牌桌区域
       if (!s) {
-        html += `<div class="seat empty" style="${style}">${seated ? '' : `<button data-sit="${i}">坐下</button>`}</div>`;
+        html += `<div class="seat empty" style="${style}">${seated || full ? '' : `<button data-sit="${i}">坐下</button>`}</div>`;
         continue;
       }
       const turn = h && h.toAct === i;
@@ -271,7 +276,7 @@ function initTable(roomId) {
         ${tag}
       </div>`;
       if (p && p.bet > 0 && !done) {
-        html += `<div class="chip" style="left:${BET[k][0]}%;top:${BET[k][1]}%">${p.bet}</div>`;
+        html += `<div class="chip" style="left:${BETN[k][0]}%;top:${BETN[k][1]}%">${p.bet}</div>`;
       }
     }
     $('#seats').innerHTML = html;
@@ -653,12 +658,12 @@ function initTable(roomId) {
     $('#colorBtn').textContent = '四色牌：' + (store.get('fp_four') === 'on' ? '开' : '关');
     $('#adminNote').textContent = S.you.owner ? '（你是房主）' : S.you.admin ? '（房主不在，你可以代管）' : '（只有房主能修改）';
     $('#adminBox').hidden = !S.you.admin;
-    for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgBank', '#cfgBankHands', '#cfgApprove', '#cfgTwice', '#cfgSquid', '#cfgSquidAmt']) $(id).disabled = !S.you.admin;
+    for (const id of ['#cfgSb', '#cfgBb', '#cfgBuyin', '#cfgSecs', '#cfgBank', '#cfgBankHands', '#cfgApprove', '#cfgTwice', '#cfgSquid', '#cfgSquidAmt', '#cfgMax']) $(id).disabled = !S.you.admin;
     if (!$('#menuPanel').dataset.filled) {
       $('#menuPanel').dataset.filled = '1';
       $('#cfgSb').value = S.config.sb; $('#cfgBb').value = S.config.bb; $('#cfgBuyin').value = S.config.buyin;
       $('#cfgSecs').value = S.config.actSecs; $('#cfgBank').value = S.config.timeBank; $('#cfgBankHands').value = S.config.bankHands; $('#cfgApprove').checked = S.config.approve; $('#cfgTwice').value = S.config.runTwice;
-      $('#cfgSquid').checked = !!S.config.squid; $('#cfgSquidAmt').value = S.config.squidAmt || 5;
+      $('#cfgSquid').checked = !!S.config.squid; $('#cfgSquidAmt').value = S.config.squidAmt || 5; $('#cfgMax').value = S.config.maxSeats || 10;
     }
     $('#runBtn').textContent = S.running ? '这手结束后暂停' : '开始发牌';
     $('#adminSeats').innerHTML = S.seats.filter(Boolean).map(s =>
@@ -739,7 +744,7 @@ function initTable(roomId) {
   $('#colorBtn').onclick = () => { store.set('fp_four', store.get('fp_four') === 'on' ? 'off' : 'on'); applyFour(); renderMenu(); };
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
-  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), bankHands: Number($('#cfgBankHands').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value, squid: $('#cfgSquid').checked, squidAmt: Number($('#cfgSquidAmt').value) }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
+  $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), bankHands: Number($('#cfgBankHands').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value, squid: $('#cfgSquid').checked, squidAmt: Number($('#cfgSquidAmt').value), maxSeats: Number($('#cfgMax').value) }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
   $('#runBtn').onclick = () => sendMsg({ t: S.running ? 'pause' : 'start' });
   $('#adminSeats').onclick = e => {
     const b = e.target.closest('button');

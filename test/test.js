@@ -479,6 +479,13 @@ console.log('✓ 房主按增减量改筹码');
   const sum = () => t.seats.filter(Boolean).reduce((x, q) => x + q.stack, 0);
   const w1 = foldHand();
   assert.deepStrictEqual(t.view('a').squid, { given: 1, total: 2, amt: 7 });
+  { // 拿到鱿鱼的这一手强制亮牌：别人弃牌让他赢的，其他人也能看到他的两张底牌
+    const other = ['a', 'b', 'c'].find(id => t.seatOf(id) !== w1);
+    const seen = t.view(other).hand.players.find(p => p.seat === w1).cards;
+    assert.deepStrictEqual(seen, t.hand.players.find(p => p.seat === w1).cards);
+    assert.deepStrictEqual(t.view(other).history[0].cards[w1], seen);
+    assert.ok(t.log.some(e => e.text.includes('拿到鱿鱼，亮牌')));
+  }
   assert.ok(t.view('a').seats[w1].squid);
   const before = t.seats.map(q => q && q.stack);
   // 第二手：同一个人不会再拿；大盲位轮转，赢家换人，发完后结算
@@ -549,4 +556,72 @@ console.log('✓ 记账同名合并');
   t.destroy();
 }
 console.log('✓ 只亮一张牌');
+// 20. 鱿鱼 + 发两次：只看第一次发牌谁赢；第一次平分就不发
+{
+  let gave = 0, none = 0, split2 = 0;
+  for (let k = 0; k < 200 && (gave < 8 || split2 < 1); k++) {
+    const t = new Table('sq2' + k); t.pace = false; t.join('a');
+    t.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false, runTwice: 'always', squid: true, squidAmt: 5 });
+    t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 3, 1000); t.sit('c', 'C', 6, 1000);
+    t.startHand(); for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'q' + k + seat);
+    const h = t.hand;
+    let first = true;
+    while (h.toAct >= 0 && ['preflop', 'flop', 'turn', 'river'].includes(h.phase)) { // 第一个人全下，第二个人跟，第三个人弃
+      const p = h.players.find(q => q.seat === h.toAct), pid = t.seats[p.seat].playerId;
+      if (first) { first = false; t.act(pid, 'raise', p.bet + t.seats[p.seat].stack); }
+      else if (h.players.filter(q => q.allIn).length < 2) t.act(pid, 'call');
+      else t.act(pid, 'fold');
+    }
+    assert.strictEqual(h.phase, 'done'); assert.ok(h.twice, '应当发了两次');
+    const live = h.players.filter(p => !p.folded);
+    const c1 = compare(evaluate(live[0].cards.concat(h.board)), evaluate(live[1].cards.concat(h.board)));
+    const c2 = compare(evaluate(live[0].cards.concat(h.board2)), evaluate(live[1].cards.concat(h.board2)));
+    const holders = t.view('a').seats.filter(q => q && q.squid).map(q => q.seat);
+    if (c1 === 0) { none++; assert.deepStrictEqual(holders, [], '第一次平分不发鱿鱼'); }
+    else { gave++; assert.deepStrictEqual(holders, [(c1 > 0 ? live[0] : live[1]).seat], '鱿鱼给第一次的赢家'); if (c1 * c2 < 0) split2++; }
+    assert.strictEqual(t.seats.filter(Boolean).reduce((x, q) => x + q.stack, 0), 3000);
+    t.destroy();
+  }
+  assert.ok(gave >= 8 && split2 >= 1, `样本不够：${gave} / ${split2}`);
+}
+// 21. 鱿鱼：平分底池时不因为零头筹码分出先后
+{
+  const t = new Table('sq3'); t.pace = false; t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false, squid: true, squidAmt: 5 });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'B', 3, 1000); t.sit('c', 'C', 6, 1000);
+  const fake = () => { t.hand = { phase: 'done', actions: [], players: [], result: { shown: {} }, start: [0, 3, 6].map(i => ({ seat: i, pid: t.seats[i].playerId })) }; };
+  fake(); t._squid({ 0: 12.5, 3: 12.5 });
+  assert.deepStrictEqual(t.squid.has, [], '平分不发');
+  fake(); t._squid({ 0: 13, 3: 12 });
+  assert.deepStrictEqual(t.squid.has, ['a']);
+  t.hand = null; t.destroy();
+}
+console.log('✓ 发两次时鱿鱼看第一次');
+// 22. 人数上限：最多 11 人；满了不能再坐；入座人数超过上限时设置保存不了
+{
+  const t = new Table('cap'); t.pace = false; t.join('p0');
+  assert.strictEqual(t.config.maxSeats, 10);
+  const base = { sb: 5, bb: 10, buyin: 100000, approve: false };
+  for (let i = 0; i < 10; i++) assert.ok(!t.sit('p' + i, 'P' + i, i, 1000));
+  assert.ok(/人数已满/.test(t.sit('p10', 'P10', 10, 1000)), '上限 10 时第 11 个人坐不下');
+  assert.ok(t.setConfig('p0', Object.assign({ maxSeats: 12 }, base)), '上限不能超过 11');
+  assert.ok(!t.setConfig('p0', Object.assign({ maxSeats: 11 }, base)));
+  assert.ok(!t.sit('p10', 'P10', 10, 1000));
+  assert.strictEqual(t.view('p0').seats.filter(Boolean).length, 11);
+  const err = t.setConfig('p0', Object.assign({ maxSeats: 9, sb: 10, bb: 20 }, base, { sb: 10, bb: 20 }));
+  assert.ok(/超过了人数上限/.test(err), '11 人在座时不能把上限改成 9');
+  assert.strictEqual(t.config.bb, 10, '保存失败时其他设置也不变');
+  t.stand('p10'); t.stand('p9');
+  assert.ok(!t.setConfig('p0', Object.assign({ maxSeats: 9 }, base)));
+  assert.ok(/人数已满/.test(t.sit('p9', 'P9', 9, 1000)));
+  // 11 人打一手：筹码守恒
+  assert.ok(!t.setConfig('p0', Object.assign({ maxSeats: 11 }, base)));
+  t.sit('p9', 'P9', 9, 1000); t.sit('p10', 'P10', 10, 1000);
+  t.startHand(); assert.strictEqual(t.hand.order.length, 11);
+  for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'c' + seat);
+  while (t.inHand()) { const p = t.hand.players.find(q => q.seat === t.hand.toAct); t.act(t.seats[p.seat].playerId, t.hand.currentBet > p.bet ? 'call' : 'check'); }
+  assert.strictEqual(t.seats.filter(Boolean).reduce((x, q) => x + q.stack, 0), 11000);
+  t.destroy();
+}
+console.log('✓ 人数上限和 11 人桌');
 console.log('全部通过');
