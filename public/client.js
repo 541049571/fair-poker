@@ -301,6 +301,7 @@ function initTable(roomId) {
     $('#squidInfo').textContent = S.squid ? `🦑 鱿鱼 ${S.squid.total ? `已发 ${S.squid.given}/${S.squid.total}` : '新一轮'} · 每个 ${S.squid.amt}` : '';
 
     const myTurn = !!h && h.toAct === me;
+    if (myTurn && !wasMyTurn) setDock(false); // 轮到自己时自动收起聊天，露出操作按钮
     if (myTurn && !wasMyTurn) beep();
     wasMyTurn = myTurn;
 
@@ -493,7 +494,17 @@ function initTable(roomId) {
   function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch {} }
 
   // 完整记录：服务器连上时推最近 200 条，之后只推新增的；进房间时再拉一次全量，按 id 合并，聊天历史就不会被牌局记录挤掉
-  let allLog = [], lastLogId = 0, logFetched = false, dockKey = '';
+  let allLog = [], lastLogId = 0, logFetched = false, dockKey = '', chatSeenId = 0, peekTimer = null;
+  // 窄屏上聊天栏默认收起，只在点了「聊天」后盖在底部；宽屏上一直显示在左下角
+  const dockOpen = () => $('#dock').classList.contains('open') || matchMedia('(min-width: 1150px)').matches;
+  const setDock = on => {
+    $('#dock').classList.toggle('open', on);
+    if (on) {
+      $('#chatFab').classList.remove('dot'); $('#chatPeek').classList.remove('new');
+      const c = allLog.filter(e => e.kind === 'chat'); if (c.length) chatSeenId = c[c.length - 1].id;
+      $('#dockLog').scrollTop = $('#dockLog').scrollHeight;
+    }
+  };
   function mergeLog() {
     if (!logFetched) {
       logFetched = true;
@@ -509,6 +520,14 @@ function initTable(roomId) {
     const chats = allLog.filter(e => e.kind === 'chat');
     const key = chats.length + ':' + (chats.length ? chats[chats.length - 1].id : 0);
     if (key === dockKey) return;
+    // 聊天栏收起时只留一行：最新一条聊天；来新消息时这一行高亮几秒，聊天按钮上亮红点
+    const newest = chats[chats.length - 1];
+    $('#chatPeek').textContent = newest ? newest.text : '点这里聊天';
+    if (newest && dockKey && logFetched && newest.id > chatSeenId && !dockOpen()) {
+      $('#chatPeek').classList.add('new');
+      clearTimeout(peekTimer); peekTimer = setTimeout(() => $('#chatPeek').classList.remove('new'), 5000);
+      $('#chatFab').classList.add('dot');
+    } else if (newest) chatSeenId = Math.max(chatSeenId, newest.id);
     dockKey = key;
     const d = $('#dockLog');
     const stick = d.scrollHeight - d.scrollTop - d.clientHeight < 40;
@@ -696,6 +715,9 @@ function initTable(roomId) {
   $('#mySeed').value = store.get('fp_seed') || '';
   $('#mySeed').onchange = e => store.set('fp_seed', e.target.value.trim());
   $('#awayBtn').onclick = $('#awayTop').onclick = () => sendMsg({ t: 'away', on: !S.seats[S.you.seat].sitOut });
+  $('#chatFab').onclick = () => setDock(!$('#dock').classList.contains('open'));
+  $('#chatPeek').onclick = () => setDock(true);
+  $('#dockClose').onclick = () => setDock(false);
   $('#dockForm').onsubmit = e => {
     e.preventDefault();
     const v = $('#dockIn').value.trim();

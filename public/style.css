@@ -319,3 +319,19 @@ html.duo .seat { --hw: 60px; left: clamp(var(--hw), var(--x), calc(100% - var(--
 .showBtn.on:disabled { opacity: 1; }
 .showBtn.on em { color: var(--accent); font-weight: 700; }
 .acts.idle { flex-wrap: wrap; justify-content: center; }
+/* 聊天栏：窄屏默认收起成一行（聊天按钮 + 最新一条消息），牌桌占满；点这一行才展开盖在底部 */
+#dockHead, #dockBar { display: none; }
+@media (max-width: 1149px) {
+  #dock { padding: 2px 10px 4px; gap: 2px; }
+  #dock:not(.open) #dockLog, #dock:not(.open) #dockForm { display: none; }
+  #dock:not(.open) #dockBar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  #chatFab { position: relative; flex: none; padding: 2px 12px; font-size: 12px; border-radius: 999px; background: #0006; }
+  #chatFab.dot::after { content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+  #chatPeek { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .3s; }
+  #chatPeek.new { color: #9fd0ff; font-weight: 600; }
+  #dock.open { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: #12161b; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); gap: 6px; box-shadow: 0 -10px 30px #000a; }
+  #dock.open #dockHead { display: flex; justify-content: space-between; align-items: center; }
+  #dock.open #dockHead button { padding: 3px 12px; font-size: 13px; }
+  #dock.open #dockLog, html.duo #dock.open #dockLog { height: 38vh; font-size: 14px; line-height: 22px; }
+  #dock.open #squidInfo { display: none; }
+}
