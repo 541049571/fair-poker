@@ -305,3 +305,6 @@ html.duo .seat { --hw: 60px; left: clamp(var(--hw), var(--x), calc(100% - var(--
 @keyframes sqPop { 0% { opacity: 0; transform: translate(-50%, 26px) scale(.4); } 45% { opacity: 1; transform: translate(-50%, -8px) scale(1.5); } 100% { transform: translate(-50%, 0) scale(1); } }
 .seat.sqShake .plate { animation: sqShake .6s both; border-color: var(--bad); box-shadow: 0 0 18px #ff6b6b99; }
 @keyframes sqShake { 10%, 50%, 90% { transform: translateX(-5px); } 30%, 70% { transform: translateX(5px); } }
+/* 自己已经亮给别人的牌 */
+.card.shownCard { position: relative; outline: 3px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 14px #e9b949cc; transform: translateY(-6px); transition: transform .2s; }
+.card.shownCard::after { content: "已亮"; position: absolute; left: 50%; top: -9px; transform: translateX(-50%); font-size: 10px; font-weight: 700; line-height: 14px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #1b1503; white-space: nowrap; }

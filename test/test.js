@@ -529,4 +529,24 @@ console.log('✓ 有限鱿鱼');
   t.destroy();
 }
 console.log('✓ 记账同名合并');
+// 19. 亮牌：可以只亮一张，别人只看到亮出的那张；之后还能再亮另一张
+{
+  const t = new Table('show1'); t.pace = false;
+  t.sit('a', 'A', 0); t.sit('b', 'B', 5);
+  t.startHand(); for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'v' + seat);
+  const h = t.hand, folder = h.toAct, fpid = t.seats[folder].playerId, other = fpid === 'a' ? 'b' : 'a';
+  const real = h.players.find(p => p.seat === folder).cards.slice();
+  t.act(fpid, 'fold');
+  const seen = () => t.view(other).hand.players.find(p => p.seat === folder).cards;
+  assert.strictEqual(seen(), null);
+  t.show(fpid, 1);
+  assert.deepStrictEqual(seen(), [null, real[1]]);
+  assert.deepStrictEqual(t.view(fpid).hand.players.find(p => p.seat === folder).cards, real, '自己始终看到两张');
+  assert.deepStrictEqual(t.view(other).history[0].cards[folder], [null, real[1]]);
+  const n = t.log.length; t.show(fpid, 1); assert.strictEqual(t.log.length, n, '同一张不重复亮');
+  t.show(fpid, 0);
+  assert.deepStrictEqual(seen(), real);
+  t.destroy();
+}
+console.log('✓ 只亮一张牌');
 console.log('全部通过');

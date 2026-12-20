@@ -298,7 +298,7 @@ wss.on('connection', ws => {
     else if (m.t === 'pause') err = t.pause(ws.pid);
     else if (m.t === 'rebuy') err = t.rebuy(ws.pid, m.amount);
     else if (m.t === 'away') err = t.away(ws.pid, m.on);
-    else if (m.t === 'show') err = t.show(ws.pid);
+    else if (m.t === 'show') err = t.show(ws.pid, m.i);
     else if (m.t === 'rabbit') err = t.rabbit(ws.pid);
     else if (m.t === 'chat') {
       const i = t.seatOf(ws.pid);

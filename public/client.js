@@ -175,7 +175,8 @@ function initTable(roomId) {
         if (h.board.join() !== v.board.slice(0, h.board.length).join()) flag('公共牌与重算结果不符');
         if (h.rabbit && h.rabbit.join() !== v.board.slice(h.board.length).join()) flag('未发的公共牌与重算结果不符');
         for (const seat in h.result.shown) {
-          if (v.holes[h.fair.order.indexOf(Number(seat))].join() !== h.result.shown[seat].join()) flag('亮出的牌与重算结果不符');
+          const real = v.holes[h.fair.order.indexOf(Number(seat))];
+          if (h.result.shown[seat].some((c, j) => c && c !== real[j])) flag('亮出的牌与重算结果不符');
         }
         const b2 = h.result.board2;
         if (b2) { // 发两次：第二次的公共牌同样必须来自这副牌的固定位置
@@ -192,8 +193,8 @@ function initTable(roomId) {
   const SUIT = { c: '♣', d: '♦', h: '♥', s: '♠' };
   // 发牌动画：每张牌第一次出现（或由牌背翻成牌面）时滑入，同一批新牌依次错开
   let seenHand = null, seen = new Set(), dealN = 0;
-  const cardHtml = (c, key) => {
-    let cls = '', st = '';
+  const cardHtml = (c, key, extra) => {
+    let cls = extra || '', st = '';
     if (typeof key === 'string') {
       const k = key + (c ? 'f' : 'b');
       if (!seen.has(k)) { seen.add(k); cls = ' deal'; st = ` style="animation-delay:${dealN++ * 120}ms"`; }
@@ -233,7 +234,9 @@ function initTable(roomId) {
       const won = done && h.result.won[i];
       let cards = '';
       if (p && h.phase !== 'seeding' && (p.cards || !p.folded)) {
-        cards = `<div class="cards ${p.folded ? 'folded' : ''}">${p.cards ? p.cards.map((c, j) => cardHtml(c, 's' + i + j)).join('') : cardHtml(null, 's' + i + '0') + cardHtml(null, 's' + i + '1')}</div>`;
+        // 自己的牌：已经亮给别人的那几张加上金色描边和「已亮」角标
+        const mineShown = i === me && done ? h.result.shown[i] || [] : [];
+        cards = `<div class="cards ${p.folded && !(done && h.result.shown[i]) ? 'folded' : ''}">${p.cards ? p.cards.map((c, j) => cardHtml(c, 's' + i + j, mineShown[j] ? ' shownCard' : '')).join('') : cardHtml(null, 's' + i + '0') + cardHtml(null, 's' + i + '1')}</div>`;
       }
       let tag = '';
       const eq = h && h.equity && h.equity[i] != null ? `<b class="eq">${h.equity[i]}%</b>` : '';
@@ -314,7 +317,7 @@ function initTable(roomId) {
   function renderBar() {
     const h = S.hand, me = S.you.seat, bar = $('#bar');
     const seat = me >= 0 ? S.seats[me] : null;
-    const shown = h && h.result ? Object.keys(h.result.shown).length : 0;
+    const shown = h && h.result ? JSON.stringify(h.result.shown) : 0;
     const key = JSON.stringify([me, S.running, S.you.admin, S.you.pending, S.you.pre, h && [h.id, h.phase, h.toAct, h.currentBet, shown, !!h.rabbit, h.rit && Object.keys(h.rit.votes).length], seat && [seat.stack, seat.sitOut, seat.bank], S.seats.filter(Boolean).length]);
     if (key === barKey) return; // 避免重绘打断正在拖动的滑杆
     barKey = key;
@@ -465,7 +468,15 @@ function initTable(roomId) {
     const inThis = h && h.players.some(q => q.seat === me);
     if (seat.sitOut) btns += '<button data-m="back" class="primary">我回来了</button>';
     if (seat.stack === 0 && (idle || !inThis)) btns += '<button data-m="rebuy" class="primary">补充筹码</button>';
-    if (h && h.phase === 'done' && inThis && !h.result.shown[me]) btns += '<button data-m="show">亮牌</button>';
+    if (h && h.phase === 'done' && inThis) { // 亮牌：两张都亮，或者只亮其中一张（亮过的不再出现）
+      const mp = h.players.find(q => q.seat === me), sh = h.result.shown[me] || [null, null];
+      const face = c => (c[0] === 'T' ? '10' : c[0]) + SUIT[c[1]];
+      if (mp && mp.cards && mp.cards.length === 2) {
+        if (!sh[0] && !sh[1]) btns += '<button data-m="show">亮两张</button>';
+        mp.cards.forEach((c, j) => { if (!sh[j]) btns += `<button data-m="show" data-i="${j}">只亮 ${face(c)}</button>`; });
+        if (sh[0] && sh[1]) btns += '<span class="dim">已亮牌，所有人都能看到</span>';
+      }
+    }
     if (h && h.phase === 'done' && h.board.length < 5 && !h.rabbit) btns += '<button data-m="rabbit">看未发的牌</button>';
     if (!S.running && idle && S.you.admin) btns += '<button data-m="start" class="primary">开始发牌</button>';
     const waiting = h && h.toAct >= 0 && S.seats[h.toAct] ? '等待 ' + esc(S.seats[h.toAct].name) + ' 行动' : '';
@@ -475,6 +486,7 @@ function initTable(roomId) {
       if (!b || !b.dataset.m) return;
       if (b.dataset.m === 'back') sendMsg({ t: 'away', on: false });
       else if (b.dataset.m === 'rebuy') askRebuy();
+      else if (b.dataset.m === 'show') { buzz(); sendMsg(b.dataset.i ? { t: 'show', i: Number(b.dataset.i) } : { t: 'show' }); toast(b.dataset.i ? '已亮出一张，所有人都能看到' : '已亮牌，所有人都能看到'); }
       else sendMsg({ t: b.dataset.m });
     };
   }
@@ -595,18 +607,18 @@ function initTable(roomId) {
 
   function renderHist() {
     if ($('#histPanel').hidden) return;
-    const key = JSON.stringify(S.history.map(r => [r.handId, Object.keys(r.cards).length, fairState(r.handId)]));
+    const key = JSON.stringify(S.history.map(r => [r.handId, r.cards, fairState(r.handId)]));
     if (key === histKey) return; // 不重绘，保持已展开的条目
     histKey = key;
     $('#hist').innerHTML = S.history.map(r => {
       const nameOf = seat => { const p = r.players.find(q => q.seat === seat); return p ? p.name : '座位' + (seat + 1); };
       const winners = Object.keys(r.won).map(s => `${esc(nameOf(Number(s)))} +${r.won[s]}`).join('，');
       const players = r.players.map(p =>
-        `<div class="hp"><span>${esc(p.name)} <span class="dim">${p.stack}</span>${r.button === p.seat ? ' <b class="dmark">D</b>' : ''}</span><span>${r.cards[p.seat] ? r.cards[p.seat].map(cardHtml).join('') : '<span class="dim">未亮牌</span>'}${r.names[p.seat] ? ' ' + r.names[p.seat] : ''}</span></div>`).join('');
+        `<div class="hp"><span>${esc(p.name)} <span class="dim">${p.stack}</span>${r.button === p.seat ? ' <b class="dmark">D</b>' : ''}</span><span>${r.cards[p.seat] ? r.cards[p.seat].map(c => cardHtml(c)).join('') : '<span class="dim">未亮牌</span>'}${r.names[p.seat] ? ' ' + r.names[p.seat] : ''}</span></div>`).join('');
       return `<details><summary><b>第 ${r.handNo} 手</b> <span class="dim">${hhmm(r.ts)}</span> 底池 ${r.pot} · ${winners}</summary>
-        <div class="hboard">${r.board.length ? r.board.map(cardHtml).join('') : '<span class="dim">未发公共牌</span>'}</div>
-        ${r.rabbit ? `<div class="hboard"><span class="dim">未发的牌 </span>${r.rabbit.map(cardHtml).join('')}</div>` : ''}
-        ${r.board2 ? `<div class="hboard"><span class="dim">第二次 </span>${r.board2.filter((c, j) => c !== r.board[j]).map(cardHtml).join('')} <span class="dim">（前 ${r.board2.filter((c, j) => c === r.board[j]).length} 张是全下前已发出的，两次共用）</span></div>` : ''}
+        <div class="hboard">${r.board.length ? r.board.map(c => cardHtml(c)).join('') : '<span class="dim">未发公共牌</span>'}</div>
+        ${r.rabbit ? `<div class="hboard"><span class="dim">未发的牌 </span>${r.rabbit.map(c => cardHtml(c)).join('')}</div>` : ''}
+        ${r.board2 ? `<div class="hboard"><span class="dim">第二次 </span>${r.board2.filter((c, j) => c !== r.board[j]).map(c => cardHtml(c)).join('')} <span class="dim">（前 ${r.board2.filter((c, j) => c === r.board[j]).length} 张是全下前已发出的，两次共用）</span></div>` : ''}
         ${players}
         <div class="hacts">${r.actions.map(a => `<div>${esc(a)}</div>`).join('')}</div>
         <div class="hfair">${fairState(r.handId)} <a href="${verifyLink(r)}" target="_blank">独立验证这手的发牌</a></div>
