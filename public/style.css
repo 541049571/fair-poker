@@ -271,7 +271,7 @@ footer { padding-bottom: 6px; }
 /* 四色牌：黑桃黑、红桃红、方块蓝、梅花绿 */
 body.four .card.sd { color: #1f5fd0; }
 body.four .card.sc { color: #17853a; }
-#squidInfo { font-size: 12px; color: #fff; background: #0006; border-radius: 999px; padding: 1px 10px; }
+#squidInfo { font-size: 12px; color: #ffd9a8; text-align: center; line-height: 18px; }
 #squidInfo:empty { display: none; }
 .squid { position: absolute; left: -9px; bottom: 14px; z-index: 2; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: #fff; font-size: 14px; box-shadow: 0 2px 4px #0008; }
 /* 座位位置由 --x / --y 给出（和原来直接写 left / top 一样） */

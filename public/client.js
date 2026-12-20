@@ -240,7 +240,7 @@ function initTable(roomId) {
       if (won) tag = `<div class="tag win">+${won}${h.result.names[i] ? ' ' + h.result.names[i] : ''}</div>`;
       else if (done && p && h.result.names[i]) tag = `<div class="tag">${h.result.names[i]}</div>`;
       else if (p && p.last) tag = `<div class="tag ${p.folded ? '' : 'act'}">${esc(p.last)}</div>`;
-      else if (s.wait) tag = '<div class="tag">等庄位转过</div>';
+      else if (s.wait) tag = '<div class="tag">下一手入局</div>';
       else if (s.setTo != null) tag = `<div class="tag">下手改为 ${s.setTo}</div>`;
       else if (s.adj) tag = `<div class="tag">下手 ${s.adj > 0 ? '+' : '−'}${Math.abs(s.adj)}</div>`;
       else if (s.addOn) tag = `<div class="tag">下手 +${s.addOn}</div>`;
@@ -283,7 +283,6 @@ function initTable(roomId) {
     mergeLog();
     // 底池只算前几轮已经收进去的；本轮各人面前的下注单独显示在座位旁，这里另给一个合计
     const inRound = h && h.phase !== 'done' ? h.players.reduce((x, p) => x + p.bet, 0) : 0;
-    $('#squidInfo').textContent = S.squid ? `🦑 鱿鱼 ${S.squid.total ? `${S.squid.given}/${S.squid.total}` : '新一轮'} · 每个 ${S.squid.amt}` : '';
     $('#pot').innerHTML = h && h.pot ? `底池 ${h.pot - inRound}${inRound ? `<small>加本轮下注共 ${h.pot}</small>` : ''}` : '';
     let msg = '';
     const nSeated = S.seats.filter(Boolean).length;
@@ -296,6 +295,7 @@ function initTable(roomId) {
     $('#msg').textContent = msg;
     const own = S.seats.find(x => x && x.owner);
     $('#owner').innerHTML = `房主：${own ? esc(own.name) : '未入座'}<b>盲注 ${S.config.sb} / ${S.config.bb}</b>`;
+    $('#squidInfo').textContent = S.squid ? `🦑 鱿鱼 ${S.squid.total ? `已发 ${S.squid.given}/${S.squid.total}` : '新一轮'} · 每个 ${S.squid.amt}` : '';
 
     const myTurn = !!h && h.toAct === me;
     if (myTurn && !wasMyTurn) beep();
@@ -344,7 +344,8 @@ function initTable(roomId) {
       const canRaise = maxTo > h.currentBet;
       const verb = h.currentBet ? '加注' : '下注';
       // 底池比例：总底池（之前几轮 + 本轮所有人已经下的注）直接乘比例，不够最小加注额时取最小加注
-      const potTo = f => Math.max(minTo, Math.min(maxTo, Math.round(h.pot * f)));
+      // 满池：先跟注，再加「跟注后的底池」那么多（标准的满池加注）
+      const potTo = f => Math.max(minTo, Math.min(maxTo, Math.round(f >= 1 ? h.currentBet + h.pot + toCall : h.pot * f)));
       const setTo = v => {
         v = Math.max(minTo, Math.min(maxTo, Math.round(Number(v) || minTo)));
         $('#raiseRange').value = v; $('#raiseNum').value = v;

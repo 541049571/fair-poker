@@ -283,7 +283,7 @@ console.log('✓ 延时卡');
 }
 console.log('✓ 提前操作「过牌」');
 
-// 10. 中途入座：要等庄家位转过自己的座位才发牌，且第一手坐在庄家右手边，不在盲注位
+// 10. 中途入座：下一手就发牌；只有夹在庄家和小盲之间的人多等一手（不能跳过大盲）
 {
   const t = new Table('wait');
   t.pace = false;
@@ -298,18 +298,30 @@ console.log('✓ 提前操作「过牌」');
   t.sit('a', 'A', 0); t.sit('b', 'B', 3); t.sit('c', 'C', 6);
   assert.ok(!t.seats[0].wait && !t.seats[6].wait, '开局前入座的人不用等');
   assert.strictEqual(play().button, 0);
-  t.sit('d', 'D', 8); // 庄家在 0，下一手庄家到 3：8 号位没被转过，要等
-  t.sit('e', 'E', 1); // 1 号位在 0 和 3 之间：下一手就被转过
+  t.sit('d', 'D', 8); t.sit('e', 'E', 1);
   assert.ok(t.seats[8].wait && t.seats[1].wait);
   assert.ok(t.view('d').seats[8].wait);
-  let r = play();
+  let r = play(); // 庄家到 3，小盲 6：8 号和 1 号都在小盲后面，这手就入局，8 号正好是大盲
   assert.strictEqual(r.button, 3);
-  assert.ok(r.order.includes(1) && !r.order.includes(8));
-  assert.strictEqual(r.order[r.order.length - 2], 1, '刚进来的人应当在庄家右手边，最后才轮到盲注');
-  r = play(); assert.strictEqual(r.button, 6); assert.ok(!r.order.includes(8));
-  r = play(); assert.strictEqual(r.button, 0); assert.ok(r.order.includes(8), '庄家位转过 8 号后开始发牌');
-  assert.ok(!t.seats[8].wait);
-  r = play(); assert.strictEqual(r.button, 1);
+  assert.deepStrictEqual(r.order, [6, 8, 0, 1, 3]);
+  assert.ok(!t.seats[8].wait && !t.seats[1].wait);
+  t.sit('f', 'F', 7); t.sit('g', 'G', 4);
+  r = play(); // 庄家到 6，小盲 8：7 号夹在庄家和小盲之间要等；4 号直接入局
+  assert.strictEqual(r.button, 6);
+  assert.deepStrictEqual(r.order, [8, 0, 1, 3, 4, 6]);
+  assert.ok(t.seats[7].wait);
+  r = play(); // 庄家到 8：7 号在庄家右手边入局
+  assert.strictEqual(r.button, 8);
+  assert.deepStrictEqual(r.order, [0, 1, 3, 4, 6, 7, 8]);
+  // 单挑时进来第三个人：只能从大盲位入局
+  const v = new Table('wait3'); v.pace = false;
+  v.sit('a', 'A', 0); v.sit('b', 'B', 5);
+  const play2 = () => { v.startHand(); for (const seat of v.hand.order) v.submitSeed(v.seats[seat].playerId, 'y' + v.handNo + seat); const o = { button: v.button, order: v.hand.order.slice() }; while (v.hand.phase !== 'done') v.act(v.seats[v.hand.toAct].playerId, 'fold'); return o; };
+  assert.strictEqual(play2().button, 0);
+  v.sit('c', 'C', 7); // 下一手庄家 5、另一位 0：7 号夹在中间，等一手
+  r = play2(); assert.strictEqual(r.button, 5); assert.deepStrictEqual(r.order, [0, 5]);
+  r = play2(); assert.strictEqual(r.button, 0); assert.deepStrictEqual(r.order, [5, 7, 0]);
+  v.destroy();
   t.destroy();
   // 只剩一个人能打时，等待的人直接入局
   const u = new Table('wait2');
@@ -322,7 +334,7 @@ console.log('✓ 提前操作「过牌」');
   assert.strictEqual(u.hand.order.length, 2);
   u.destroy();
 }
-console.log('✓ 中途入座要等庄家位转过');
+console.log('✓ 中途入座下一手入局，夹在庄家和小盲之间多等一手');
 
 // 9. 摊牌：比不过前面已亮出的牌就默认盖牌；赢家一定亮牌；盖掉的牌别人看不到，自己可以再点亮
 {
@@ -503,4 +515,18 @@ console.log('✓ 房主按增减量改筹码');
   t.destroy(); r.destroy(); u.destroy();
 }
 console.log('✓ 有限鱿鱼');
+// 18. 记账：同名的合并成一行
+{
+  const t = new Table('merge'); t.pace = false; t.join('a');
+  t.setConfig('a', { sb: 5, bb: 10, buyin: 100000, approve: false });
+  t.sit('a', 'A', 0, 1000); t.sit('b', 'Bob', 3, 1000);
+  t.stand('b'); t.sit('b2', ' bob', 5, 500); // 同一个人换了设备重新进来
+  const led = t.view('a').ledger;
+  assert.strictEqual(led.length, 2);
+  const bob = led.find(l => l.name.trim().toLowerCase() === 'bob');
+  assert.deepStrictEqual([bob.buyIn, bob.buyOut, bob.stack, bob.net, bob.seated], [1500, 1000, 500, 0, true]);
+  assert.strictEqual(led.reduce((x, l) => x + l.net, 0), 0);
+  t.destroy();
+}
+console.log('✓ 记账同名合并');
 console.log('全部通过');
