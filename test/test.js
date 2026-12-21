@@ -500,12 +500,17 @@ console.log('✓ 房主按增减量改筹码');
   assert.notStrictEqual(w1, w2);
   const loser = [0, 3, 6].find(i => i !== w1 && i !== w2);
   assert.ok(t.log.some(e => e.text.includes('鱿鱼发完') && e.text.includes(t.seats[loser].name)), '应当结算');
-  assert.deepStrictEqual(t.view('a').squid, { given: 0, total: 0, amt: 7 }, '结算后重新开始');
+  assert.deepStrictEqual(t.view('a').squid, { given: 0, total: 0, amt: 7, rest: true }, '结算后停一手');
   assert.strictEqual(sum(), 3000);
   assert.strictEqual(t.view('a').ledger.reduce((x, l) => x + l.net, 0), 0);
   // 输家这手是小盲或庄：弃牌损失 ≤ 5，再加赔 2×7
   const lost = start[loser] - t.seats[loser].stack;
   assert.ok(lost === 14 || lost === 19, '输家赔 2 个鱿鱼：' + lost);
+  // 停的这一手：赢了也不发鱿鱼；再下一手重新开始
+  foldHand();
+  assert.deepStrictEqual(t.view('a').squid, { given: 0, total: 0, amt: 7 }, '停一手后重新开始');
+  assert.ok(!t.view('a').seats.some(q => q && q.squid));
+  assert.ok(t.log.some(e => e.text.includes('鱿鱼停了一手')));
   // 存档 / 恢复带着鱿鱼进度
   foldHand();
   const r = Table.restore(JSON.parse(JSON.stringify(t.snapshot())));
@@ -627,4 +632,71 @@ console.log('✓ 发两次时鱿鱼看第一次');
   t.destroy();
 }
 console.log('✓ 人数上限和 11 人桌');
+// 23. 鱿鱼：离桌的人留一个虚拟位置，照旧算；桌上的人都有了就由离桌的人赔
+{
+  const mk = () => {
+    const t = new Table('sq4'); t.pace = false; t.join('p0');
+    t.setConfig('p0', { sb: 5, bb: 10, buyin: 100000, approve: false, squid: true, squidAmt: 5 });
+    for (let i = 0; i < 8; i++) t.sit('p' + i, 'P' + i, i, 1000);
+    t.squid = { in: [0, 1, 2, 3, 4, 5, 6, 7].map(i => 'p' + i), has: [0, 1, 2, 3, 4, 5].map(i => 'p' + i) };
+    return t;
+  };
+  const net = t => t.view('p0').ledger.reduce((x, l) => x + l.net, 0);
+  const play = (t, tag) => { // 打一手：大家跟注 / 过牌到底
+    t.startHand(); for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, tag + seat);
+    while (t.inHand()) { const p = t.hand.players.find(q => q.seat === t.hand.toAct); t.act(t.seats[p.seat].playerId, t.hand.currentBet > p.bet ? 'call' : 'check'); }
+  };
+  // a) 没鱿鱼的 P7 离桌：还剩 P6 在桌上没有，不结算，总数仍是 7
+  let t = mk();
+  t.stand('p7');
+  assert.deepStrictEqual(t.view('p0').squid, { given: 6, total: 7, amt: 5, gone: [{ name: 'P7', squid: false }] });
+  assert.strictEqual(t.seats[6].stack, 1000);
+  // P6 拿到最后一个：桌上的人都有了，离桌的 P7 赔给 7 个人每人 5，从他的记账里扣
+  t.hand = { phase: 'done', actions: [], players: [], result: { shown: {} }, start: [0, 1, 2, 3, 4, 5, 6].map(i => ({ seat: i, pid: 'p' + i })) };
+  t._squid({ 6: 100 });
+  t.hand = null;
+  for (let i = 0; i < 7; i++) assert.strictEqual(t.seats[i].stack, 1005);
+  assert.strictEqual(t.ledger.get('p7').buyOut, 1000 - 35);
+  assert.strictEqual(net(t), 0);
+  assert.ok(t.log.some(e => e.text.includes('P7（已离桌） 没有鱿鱼，赔给')));
+  assert.deepStrictEqual(t.view('p0').squid, { given: 0, total: 0, amt: 5, rest: true });
+  t.destroy();
+  // b) 没鱿鱼的 P6、P7 都离桌：桌上的人都有了，马上结算，两个人各赔 6 个人每人 5
+  t = mk(); t.stand('p7'); t.stand('p6');
+  for (let i = 0; i < 6; i++) assert.strictEqual(t.seats[i].stack, 1010);
+  assert.strictEqual(t.ledger.get('p6').buyOut, 970); assert.strictEqual(t.ledger.get('p7').buyOut, 970);
+  assert.strictEqual(net(t), 0);
+  t.destroy();
+  // c) 有鱿鱼的 P0 离桌：他的鱿鱼还算；最后 P7 输了，也赔给离桌的 P0（加到他的记账里）
+  t = mk(); t.stand('p0');
+  assert.deepStrictEqual(t.view('p1').squid, { given: 6, total: 7, amt: 5, gone: [{ name: 'P0', squid: true }] });
+  t.hand = { phase: 'done', actions: [], players: [], result: { shown: {} }, start: [1, 2, 3, 4, 5, 6, 7].map(i => ({ seat: i, pid: 'p' + i })) };
+  t._squid({ 6: 100 });
+  assert.deepStrictEqual(t.hand.result.squid, { loser: 7, each: 5, to: [1, 2, 3, 4, 5, 6] });
+  t.hand = null;
+  assert.strictEqual(t.seats[7].stack, 1000 - 35);
+  assert.strictEqual(t.ledger.get('p0').buyOut, 1005);
+  assert.strictEqual(net(t), 0);
+  t.destroy();
+  // d) 牌局中 P6、P7 都离桌：这手打完时结算；下一手停，再下一手重新开始
+  t = mk(); t.startHand();
+  for (const seat of t.hand.order) t.submitSeed(t.seats[seat].playerId, 'c' + seat);
+  t.stand('p7'); t.stand('p6');
+  while (t.inHand()) { const p = t.hand.players.find(q => q.seat === t.hand.toAct); t.act(t.seats[p.seat].playerId, t.hand.currentBet > p.bet ? 'call' : 'check'); }
+  assert.strictEqual(t.seats[7], null);
+  assert.ok(t.log.some(e => e.text.includes('鱿鱼发完') && e.text.includes('P7（已离桌）') && e.text.includes('P6（已离桌）')));
+  assert.strictEqual(net(t), 0);
+  assert.ok(t.view('p0').squid.rest);
+  play(t, 'd'); // 停的这一手
+  assert.ok(!t.view('p0').seats.some(q => q && q.squid), '停的这一手不发');
+  assert.ok(!t.view('p0').squid.rest);
+  play(t, 'e'); // 重新开始
+  assert.ok(t.view('p0').squid.total === 5);
+  t.destroy();
+  // e) 离桌后又坐回来：接着用原来的位置
+  t = mk(); t.stand('p7'); t.sit('p7', 'P7', 7, 500);
+  assert.deepStrictEqual(t.view('p0').squid, { given: 6, total: 7, amt: 5 });
+  t.destroy();
+}
+console.log('✓ 离桌后鱿鱼留虚拟位置、结算后停一手');
 console.log('全部通过');

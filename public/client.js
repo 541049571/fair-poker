@@ -331,7 +331,8 @@ function initTable(roomId) {
     $('#msg').textContent = msg;
     const own = S.seats.find(x => x && x.owner);
     $('#owner').innerHTML = `房主：${own ? esc(own.name) : '未入座'}<b>盲注 ${S.config.sb} / ${S.config.bb}</b>`;
-    $('#squidInfo').textContent = S.squid ? `🦑 鱿鱼 ${S.squid.total ? `已发 ${S.squid.given}/${S.squid.total}` : '新一轮'} · 每个 ${S.squid.amt}` : '';
+    $('#squidInfo').textContent = !S.squid ? '' : S.squid.rest ? '🦑 鱿鱼停一手，下一手重新开始'
+      : `🦑 鱿鱼 ${S.squid.total ? `已发 ${S.squid.given}/${S.squid.total}` : '新一轮'} · 每个 ${S.squid.amt}${S.squid.gone ? ` · 已离桌：${S.squid.gone.map(g => g.name + (g.squid ? '🦑' : '')).join('、')}` : ''}`;
 
     const myTurn = !!h && h.toAct === me;
     if (myTurn && !wasMyTurn) setDock(false); // 轮到自己时自动收起聊天，露出操作按钮
