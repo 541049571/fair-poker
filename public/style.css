@@ -335,3 +335,12 @@ html.duo .seat { --hw: 60px; left: clamp(var(--hw), var(--x), calc(100% - var(--
   #dock.open #dockLog, html.duo #dock.open #dockLog { height: 38vh; font-size: 14px; line-height: 22px; }
   #dock.open #squidInfo { display: none; }
 }
+
+/* 摊牌比不过盖牌：牌背先亮一下（表示他确实跟到了摊牌），再朝桌心滑下去、变暗，留在原位到下一手 */
+.cards.mucked { opacity: .35; transform: translateY(10px) scale(.82) rotate(-6deg); filter: grayscale(.6); }
+.cards.mucked.go { animation: muck .9s ease-in both; }
+@keyframes muck {
+  0% { opacity: 1; transform: none; filter: none; }
+  35% { opacity: 1; transform: translateY(-6px) scale(1.06); filter: drop-shadow(0 0 6px #fff8); }
+  100% { opacity: .35; transform: translateY(10px) scale(.82) rotate(-6deg); filter: grayscale(.6); }
+}

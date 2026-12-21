@@ -46,7 +46,7 @@ function initTable(roomId) {
     setTimeout(() => done(taken ? randHex(16) : saved), 250);
   }
   let ws, S = null, toastTimer, sitSeat = -1;
-  let barKey = '', logKey = '', histKey = '', logFilter = 'all', seenChatTs = Date.now(), wasMyTurn = false;
+  let barKey = '', logKey = '', histKey = '', logFilter = 'all', seenChatTs = Date.now(), wasMyTurn = false, prevMyTurn = false;
   const fair = {}; // 手牌ID -> 本地记录（第一次看到的承诺、我提交的种子、我看到的牌、验证结果）
 
   const sendMsg = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -57,16 +57,39 @@ function initTable(roomId) {
     toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
   }
   let audio;
-  function beep() {
-    if (store.get('fp_sound') === 'off') return;
+  // 浏览器要求先有一次点击/触摸才允许出声：第一次点页面时就把声音通道准备好，之后切到别的标签页也能响
+  function unlockAudio() {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = 660; g.gain.value = 0.08;
-      o.connect(g); g.connect(audio.destination);
-      o.start(); o.stop(audio.currentTime + 0.15);
+      if (audio.state === 'suspended') audio.resume();
     } catch {}
   }
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(ev, unlockAudio, true);
+
+  // 轮到自己：提示音 + 震动；页面不在前台时再闪标签页标题、弹系统通知，过一会儿还没操作再响一次
+  const TITLE = document.title;
+  let titleTimer = null, remindTimer = null, turnNote = null;
+  function stopTurnAlert() {
+    clearInterval(titleTimer); clearTimeout(remindTimer); titleTimer = remindTimer = null;
+    document.title = TITLE;
+    if (turnNote) { try { turnNote.close(); } catch {} turnNote = null; }
+  }
+  function turnAlert() {
+    stopTurnAlert();
+    sfx('turn');
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch {}
+    if (!document.hidden) return;
+    let on = false;
+    titleTimer = setInterval(() => { on = !on; document.title = on ? '🔔 轮到你了！' : TITLE; }, 1000);
+    if (store.get('fp_notify') === 'on' && window.Notification && Notification.permission === 'granted') {
+      try {
+        turnNote = new Notification('轮到你了', { body: '公证扑克：该你行动了', tag: 'fp-turn', renotify: true, requireInteraction: true });
+        turnNote.onclick = () => { window.focus(); turnNote.close(); };
+      } catch {}
+    }
+    remindTimer = setTimeout(() => { if (document.hidden && wasMyTurn) sfx('turn'); }, 8000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearInterval(titleTimer); titleTimer = null; document.title = TITLE; } });
 
   // 简单音效：全部用浏览器现场合成，不加载任何音频文件。notes 是 [频率, 开始秒, 时长, 波形, 音量]
   const SFX = {
@@ -76,7 +99,8 @@ function initTable(roomId) {
     card: [[900, 0, 0.035, 'triangle', 0.1, 300]],                                     // 发一张牌
     win: [[523, 0, 0.12, 'sine', 0.12], [659, 0.11, 0.12, 'sine', 0.12], [784, 0.22, 0.22, 'sine', 0.12]], // 赢了
     allin: [[220, 0, 0.18, 'sawtooth', 0.06], [330, 0.12, 0.25, 'sawtooth', 0.06]],     // 全下
-    tick: [[1000, 0, 0.04, 'square', 0.05]]                                            // 时间快到了
+    tick: [[1000, 0, 0.04, 'square', 0.05]],                                           // 时间快到了
+    turn: [[784, 0, 0.16, 'sine', 0.3], [1047, 0.17, 0.16, 'sine', 0.3], [1319, 0.34, 0.3, 'sine', 0.3]] // 轮到你了：比别的音效响、上扬三声
   };
   function sfx(name, at) {
     if (store.get('fp_sound') === 'off' || !SFX[name]) return;
@@ -241,7 +265,11 @@ function initTable(roomId) {
       if (p && h.phase !== 'seeding' && (p.cards || !p.folded)) {
         // 自己的牌：已经亮给别人的那几张加上金色描边和「已亮」角标
         const mineShown = i === me && done ? h.result.shown[i] || [] : [];
-        cards = `<div class="cards ${p.folded && !(done && h.result.shown[i]) ? 'folded' : ''}">${p.cards ? p.cards.map((c, j) => cardHtml(c, 's' + i + j, mineShown[j] ? ' shownCard' : '')).join('') : cardHtml(null, 's' + i + '0') + cardHtml(null, 's' + i + '1')}</div>`;
+        // 摊牌比不过的人：牌背朝下推进牌堆（主流扑克软件的 muck 动画），只在第一次出现时播放
+        const muck = done && h.result.mucked && h.result.mucked.includes(i) && !h.result.shown[i];
+        const muckFirst = muck && !seen.has('mk' + h.id + i);
+        if (muck) seen.add('mk' + h.id + i);
+        cards = `<div class="cards ${p.folded && !(done && h.result.shown[i]) ? 'folded' : ''}${muck ? ' mucked' + (muckFirst ? ' go' : '') : ''}">${p.cards ? p.cards.map((c, j) => cardHtml(c, 's' + i + j, mineShown[j] ? ' shownCard' : '')).join('') : cardHtml(null, 's' + i + '0') + cardHtml(null, 's' + i + '1')}</div>`;
       }
       let tag = '';
       const eq = h && h.equity && h.equity[i] != null ? `<b class="eq">${h.equity[i]}%</b>` : '';
@@ -307,8 +335,10 @@ function initTable(roomId) {
 
     const myTurn = !!h && h.toAct === me;
     if (myTurn && !wasMyTurn) setDock(false); // 轮到自己时自动收起聊天，露出操作按钮
-    if (myTurn && !wasMyTurn) beep();
     wasMyTurn = myTurn;
+    if (myTurn && !prevMyTurn) turnAlert();
+    else if (!myTurn && prevMyTurn) stopTurnAlert();
+    prevMyTurn = myTurn;
 
     $('#reqs').innerHTML = S.requests.map(r =>
       `<div class="req"><span><b>${esc(r.name)}</b> 申请坐 ${r.seat + 1} 号位，带入 ${r.amount}</span><button data-ok="${esc(r.id)}" class="primary">同意</button><button data-no="${esc(r.id)}">拒绝</button></div>`).join('');
@@ -637,7 +667,7 @@ function initTable(roomId) {
       const nameOf = seat => { const p = r.players.find(q => q.seat === seat); return p ? p.name : '座位' + (seat + 1); };
       const winners = Object.keys(r.won).map(s => `${esc(nameOf(Number(s)))} +${r.won[s]}`).join('，');
       const players = r.players.map(p =>
-        `<div class="hp"><span>${esc(p.name)} <span class="dim">${p.stack}</span>${r.button === p.seat ? ' <b class="dmark">D</b>' : ''}</span><span>${r.cards[p.seat] ? r.cards[p.seat].map(c => cardHtml(c)).join('') : '<span class="dim">未亮牌</span>'}${r.names[p.seat] ? ' ' + r.names[p.seat] : ''}</span></div>`).join('');
+        `<div class="hp"><span>${esc(p.name)} <span class="dim">${p.stack}</span>${r.button === p.seat ? ' <b class="dmark">D</b>' : ''}</span><span>${r.cards[p.seat] ? r.cards[p.seat].map(c => cardHtml(c)).join('') : (r.mucked && r.mucked.includes(p.seat) ? '<span class="dim">盖牌</span>' : '<span class="dim">未亮牌</span>')}${r.names[p.seat] ? ' ' + r.names[p.seat] : ''}</span></div>`).join('');
       return `<details><summary><b>第 ${r.handNo} 手</b> <span class="dim">${hhmm(r.ts)}</span> 底池 ${r.pot} · ${winners}</summary>
         <div class="hboard">${r.board.length ? r.board.map(c => cardHtml(c)).join('') : '<span class="dim">未发公共牌</span>'}</div>
         ${r.rabbit ? `<div class="hboard"><span class="dim">未发的牌 </span>${r.rabbit.map(c => cardHtml(c)).join('')}</div>` : ''}
@@ -655,6 +685,8 @@ function initTable(roomId) {
     $('#awayBtn').hidden = $('#rebuyBtn').hidden = $('#standBtn').hidden = !seat;
     if (seat) $('#awayBtn').textContent = seat.sitOut ? '我回来了' : '下一手起暂离';
     $('#soundBtn').textContent = '提示音：' + (store.get('fp_sound') === 'off' ? '关' : '开');
+    $('#notifyBtn').hidden = !window.Notification;
+    $('#notifyBtn').textContent = '切出去时弹通知：' + (store.get('fp_notify') === 'on' && window.Notification && Notification.permission === 'granted' ? '开' : '关');
     $('#colorBtn').textContent = '四色牌：' + (store.get('fp_four') === 'on' ? '开' : '关');
     $('#adminNote').textContent = S.you.owner ? '（你是房主）' : S.you.admin ? '（房主不在，你可以代管）' : '（只有房主能修改）';
     $('#adminBox').hidden = !S.you.admin;
@@ -742,7 +774,16 @@ function initTable(roomId) {
   const applyFour = () => document.body.classList.toggle('four', store.get('fp_four') === 'on');
   applyFour();
   $('#colorBtn').onclick = () => { store.set('fp_four', store.get('fp_four') === 'on' ? 'off' : 'on'); applyFour(); renderMenu(); };
-  $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); };
+  $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); if (store.get('fp_sound') !== 'off') sfx('turn'); };
+  $('#notifyBtn').onclick = async () => {
+    const on = store.get('fp_notify') === 'on' && Notification.permission === 'granted';
+    if (on) { store.set('fp_notify', 'off'); return renderMenu(); }
+    let perm = Notification.permission;
+    if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch {} }
+    if (perm === 'granted') { store.set('fp_notify', 'on'); toast('已开启：切到别的页面时，轮到你会弹系统通知'); }
+    else toast('浏览器没有允许通知，请在地址栏左边的网站设置里打开「通知」');
+    renderMenu();
+  };
   $('#standBtn').onclick = $('#standTop').onclick = () => { if (confirm('离开座位？桌上筹码会记为带出。')) sendMsg({ t: 'stand' }); };
   $('#cfgSave').onclick = () => { sendMsg({ t: 'config', sb: Number($('#cfgSb').value), bb: Number($('#cfgBb').value), buyin: Number($('#cfgBuyin').value), actSecs: Number($('#cfgSecs').value), timeBank: Number($('#cfgBank').value), bankHands: Number($('#cfgBankHands').value), approve: $('#cfgApprove').checked, runTwice: $('#cfgTwice').value, squid: $('#cfgSquid').checked, squidAmt: Number($('#cfgSquidAmt').value), maxSeats: Number($('#cfgMax').value) }); toast(S.hand && S.hand.phase !== 'done' ? '已保存，下一手开始生效' : '已保存'); };
   $('#runBtn').onclick = () => sendMsg({ t: S.running ? 'pause' : 'start' });

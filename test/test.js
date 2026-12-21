@@ -362,6 +362,9 @@ console.log('✓ 中途入座下一手入局，夹在庄家和小盲之间多等
       mucks++;
       assert.ok(!res.shown[seat] && !res.names[seat]);
       assert.ok(compare(sc(seat), top) < 0, '盖牌的人不可能是最大的');
+      const v = t.view(t.seats[live.find(x => x !== seat)].playerId);
+      assert.ok(v.hand.result.mucked.includes(seat) && v.history[0].mucked.includes(seat), '比牌输盖牌要让别人知道');
+      assert.ok(/^(过牌|跟注 \d+)$/.test(h.players.find(p => p.seat === seat).last), '盖牌的人座位上保留河牌圈的动作: ' + JSON.stringify(h.players.find(p => p.seat === seat).last));
       const other = t.seats[live.find(x => x !== seat)].playerId;
       assert.strictEqual(t.view(other).hand.players.find(p => p.seat === seat).cards, null, '盖掉的牌泄露给了别人');
       assert.strictEqual(t.view(other).history[0].cards[seat], undefined);
