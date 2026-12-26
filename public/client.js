@@ -66,7 +66,7 @@ function initTable(roomId) {
   }
   for (const ev of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(ev, unlockAudio, true);
 
-  // 轮到自己：提示音 + 震动；页面不在前台时再闪标签页标题、弹系统通知，过一会儿还没操作再响一次
+  // 轮到自己：提示音（设置里开了震动的再加震动）；页面不在前台时再闪标签页标题、弹系统通知，过一会儿还没操作再响一次
   const TITLE = document.title;
   let titleTimer = null, remindTimer = null, turnNote = null;
   function stopTurnAlert() {
@@ -77,7 +77,7 @@ function initTable(roomId) {
   function turnAlert() {
     stopTurnAlert();
     sfx('turn');
-    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch {}
+    vibe([200, 100, 200]);
     if (!document.hidden) return;
     let on = false;
     titleTimer = setInterval(() => { on = !on; document.title = on ? '🔔 轮到你了！' : TITLE; }, 1000);
@@ -527,7 +527,9 @@ function initTable(roomId) {
     };
   }
 
-  function buzz() { try { if (navigator.vibrate) navigator.vibrate(12); } catch {} }
+  function buzz() { vibe(12); }
+  // 震动默认关：只有在设置里打开「震动」的人才会震
+  function vibe(pattern) { try { if (store.get('fp_vibe') === 'on' && navigator.vibrate) navigator.vibrate(pattern); } catch {} }
 
   // 完整记录：服务器连上时推最近 200 条，之后只推新增的；进房间时再拉一次全量，按 id 合并，聊天历史就不会被牌局记录挤掉
   let allLog = [], lastLogId = 0, logFetched = false, dockKey = '', chatSeenId = 0, peekTimer = null;
@@ -686,6 +688,8 @@ function initTable(roomId) {
     $('#awayBtn').hidden = $('#rebuyBtn').hidden = $('#standBtn').hidden = !seat;
     if (seat) $('#awayBtn').textContent = seat.sitOut ? '我回来了' : '下一手起暂离';
     $('#soundBtn').textContent = '提示音：' + (store.get('fp_sound') === 'off' ? '关' : '开');
+    $('#vibeBtn').hidden = !navigator.vibrate;
+    $('#vibeBtn').textContent = '震动：' + (store.get('fp_vibe') === 'on' ? '开' : '关');
     $('#notifyBtn').hidden = !window.Notification;
     $('#notifyBtn').textContent = '切出去时弹通知：' + (store.get('fp_notify') === 'on' && window.Notification && Notification.permission === 'granted' ? '开' : '关');
     $('#colorBtn').textContent = '四色牌：' + (store.get('fp_four') === 'on' ? '开' : '关');
@@ -776,6 +780,7 @@ function initTable(roomId) {
   applyFour();
   $('#colorBtn').onclick = () => { store.set('fp_four', store.get('fp_four') === 'on' ? 'off' : 'on'); applyFour(); renderMenu(); };
   $('#soundBtn').onclick = () => { store.set('fp_sound', store.get('fp_sound') === 'off' ? 'on' : 'off'); renderMenu(); if (store.get('fp_sound') !== 'off') sfx('turn'); };
+  $('#vibeBtn').onclick = () => { store.set('fp_vibe', store.get('fp_vibe') === 'on' ? 'off' : 'on'); renderMenu(); vibe(60); };
   $('#notifyBtn').onclick = async () => {
     const on = store.get('fp_notify') === 'on' && Notification.permission === 'granted';
     if (on) { store.set('fp_notify', 'off'); return renderMenu(); }
